@@ -1,0 +1,3 @@
+export const DEFAULT_CLASS_COLOR = "#315BE8";
+export const CLASS_TEXT_COLOR_DARK = "#16213D";
+export const CLASS_TEXT_COLOR_LIGHT = "#FFFFFF";

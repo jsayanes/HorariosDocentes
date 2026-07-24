@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "../styles/shadcn.css";
+@import "../styles/tokens.css";
+@import "../styles/base.css";

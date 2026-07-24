@@ -1,0 +1,38 @@
+import { fileURLToPath } from "node:url";
+
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+    },
+  },
+  test: {
+    environment: "node",
+    include: ["src/**/*.test.ts"],
+    coverage: {
+      provider: "v8",
+      include: [
+        "src/domain/**/*.ts",
+        "src/application/schedule/use-cases/**/*.ts",
+        "src/infrastructure/memory/memory-schedule-repository.ts",
+      ],
+      exclude: [
+        "src/domain/**/index.ts",
+        "src/domain/**/types.ts",
+        "src/domain/**/repository.ts",
+        "src/domain/shared/branded-id.ts",
+        "src/domain/shared/clock.ts",
+        "src/domain/shared/id-generator.ts",
+      ],
+      reporter: ["text", "html", "json-summary"],
+      thresholds: {
+        statements: 90,
+        branches: 85,
+        functions: 90,
+        lines: 90,
+      },
+    },
+  },
+});

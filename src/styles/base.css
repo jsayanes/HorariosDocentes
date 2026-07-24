@@ -1,0 +1,29 @@
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    min-width: var(--app-min-viewport-width);
+    overflow-x: clip;
+    background: var(--background);
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground;
+    min-height: 100vh;
+    overflow-x: clip;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 22%, white);
+    color: var(--foreground);
+  }
+
+  :focus-visible {
+    outline: var(--app-focus-ring-width) solid
+      color-mix(in srgb, var(--ring) 45%, transparent);
+    outline-offset: var(--app-focus-ring-offset);
+  }
+}
