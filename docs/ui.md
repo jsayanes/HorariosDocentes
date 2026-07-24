@@ -71,6 +71,17 @@ Cada feature futura debe contemplar:
 - Crear, editar o eliminar consume casos de uso y muestra sus errores tipados;
   ningún componente consulta el Repository.
 
+## Catálogos y colores — Fase 5
+
+- Los catálogos comparten búsqueda, contador, estado vacío/sin resultados,
+  diálogo de alta/edición y confirmación de eliminación.
+- En pantallas pequeñas las filas se mantienen como tarjetas apiladas y las
+  acciones conservan objetivos táctiles de 44 px.
+- Instituciones y grupos ofrecen filtros útiles; las franjas se reordenan con
+  botones Subir/Bajar accesibles, sin drag and drop.
+- El selector de color explica si hay color configurado o heredado, y muestra
+  una vista previa cuyo texto usa el contraste calculado por el dominio.
+
 ## Accesibilidad
 
 - Foco visible global.

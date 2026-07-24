@@ -26,6 +26,9 @@ detalles internos de otra capa.
 - Mantener providers cliente tan profundos como sea razonable.
 - No consultar infraestructura desde componentes.
 - Props pequeñas y explícitas; los tipos locales viven junto al componente.
+- Los formularios de presentación usan React Hook Form y Zod; los schemas
+  validan forma y normalización de entrada, nunca reglas de negocio o acceso
+  al Repository.
 
 ## Organización
 

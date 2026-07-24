@@ -1,213 +1,102 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
+import { z } from "zod";
 
-import { scheduleApplication } from "@/config/prototype-composition";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { DEFAULT_CLASS_COLOR } from "@/config/colors";
-import type {
-  AcademicYear, Institution, Location, StudentGroup, Subject, TimeSlot,
-} from "@/domain/schedule/types";
-import { parseLocalTime } from "@/domain/schedule/value-objects/local-time";
 import { PageHeader } from "@/presentation/components/layout/page-header";
 import { FeedbackState } from "@/presentation/components/states/feedback-state";
+import { scheduleApplication } from "@/config/prototype-composition";
+import type { AcademicYear, Institution, Location, StudentGroup, Subject, TimeSlot } from "@/domain/schedule/types";
 import { usePrototypeData } from "@/presentation/providers/prototype-data-provider";
+import { ColorPickerField } from "./color-picker-field";
+import { academicYearSchema, groupSchema, institutionSchema, locationSchema, subjectSchema, timeSlotSchema } from "../schemas/catalog-schemas";
 
-export type CatalogKind =
-  | "academicYears" | "locations" | "institutions" | "subjects" | "groups" | "timeSlots";
-
+export type CatalogKind = "academicYears" | "locations" | "institutions" | "subjects" | "groups" | "timeSlots";
 type CatalogEntity = AcademicYear | Location | Institution | Subject | StudentGroup | TimeSlot;
+type CatalogFormValues = { name: string; year: number; active: boolean; abbreviation: string; locationId: string; institutionId: string; subjectId: string; color: string; startTime: string; endTime: string; order: number };
 
 const metadata: Record<CatalogKind, { title: string; description: string; singular: string }> = {
-  academicYears: { title: "Años lectivos", description: "Definí el ciclo de trabajo sin fechas de vigencia.", singular: "año lectivo" },
-  locations: { title: "Localidades", description: "Información descriptiva para ubicar instituciones, sin reglas de traslado.", singular: "localidad" },
-  institutions: { title: "Instituciones", description: "Administrá los centros educativos y sus colores sugeridos.", singular: "institución" },
-  subjects: { title: "Materias", description: "Organizá las asignaturas que dictás.", singular: "materia" },
-  groups: { title: "Grupos", description: "Gestioná cursos y grupos activos.", singular: "grupo" },
-  timeSlots: { title: "Franjas horarias", description: "Configurá los bloques que forman las filas del planificador.", singular: "franja horaria" },
+  academicYears: { title: "Años lectivos", description: "Administrá ciclos de trabajo sin fechas de vigencia.", singular: "año lectivo" },
+  locations: { title: "Localidades", description: "Información descriptiva; no produce reglas de traslado.", singular: "localidad" },
+  institutions: { title: "Instituciones", description: "Centros educativos, localidad y color opcional.", singular: "institución" },
+  subjects: { title: "Materias", description: "Asignaturas y su color opcional.", singular: "materia" },
+  groups: { title: "Grupos", description: "Cursos activos, institución, materia y color efectivo.", singular: "grupo" },
+  timeSlots: { title: "Franjas horarias", description: "Bloques ordenados que definen las filas del horario.", singular: "franja horaria" },
 };
 
-function getName(entity: CatalogEntity) {
-  return entity.name;
+const schemas: Record<CatalogKind, z.ZodType<CatalogFormValues>> = {
+  academicYears: academicYearSchema as unknown as z.ZodType<CatalogFormValues>, locations: locationSchema as unknown as z.ZodType<CatalogFormValues>, institutions: institutionSchema as unknown as z.ZodType<CatalogFormValues>, subjects: subjectSchema as unknown as z.ZodType<CatalogFormValues>, groups: groupSchema as unknown as z.ZodType<CatalogFormValues>, timeSlots: timeSlotSchema as unknown as z.ZodType<CatalogFormValues>,
+};
+const defaults: CatalogFormValues = { name: "", year: 2026, active: true, abbreviation: "", locationId: "", institutionId: "", subjectId: "", color: "", startTime: "08:00", endTime: "09:30", order: 0 };
+const normalize = (value: string) => value.trim().toLocaleLowerCase("es");
+
+function entityValues(entity: CatalogEntity | null, kind: CatalogKind): CatalogFormValues {
+  if (!entity) return defaults;
+  if (kind === "academicYears") { const item = entity as AcademicYear; return { ...defaults, name: item.name, year: item.year, active: item.active }; }
+  if (kind === "institutions") { const item = entity as Institution; return { ...defaults, name: item.name, abbreviation: item.abbreviation ?? "", locationId: item.locationId, color: item.color ?? "" }; }
+  if (kind === "subjects") { const item = entity as Subject; return { ...defaults, name: item.name, abbreviation: item.abbreviation ?? "", color: item.color ?? "" }; }
+  if (kind === "groups") { const item = entity as StudentGroup; return { ...defaults, name: item.name, institutionId: item.institutionId, subjectId: item.subjectId ?? "", color: item.color ?? "", active: item.active }; }
+  if (kind === "timeSlots") { const item = entity as TimeSlot; return { ...defaults, name: item.name, startTime: item.startTime, endTime: item.endTime, order: item.order, active: item.active }; }
+  return { ...defaults, name: (entity as Location).name };
 }
 
-function getDetail(entity: CatalogEntity, kind: CatalogKind) {
-  if (kind === "academicYears") return (entity as AcademicYear).active ? "Activo" : String((entity as AcademicYear).year);
-  if (kind === "timeSlots") {
-    const slot = entity as TimeSlot;
-    return `${slot.startTime}–${slot.endTime} · orden ${slot.order}`;
-  }
-  if ("abbreviation" in entity && entity.abbreviation) return entity.abbreviation;
-  if ("active" in entity) return entity.active ? "Activo" : "Inactivo";
-  return "Disponible en el prototipo";
-}
+function FieldError({ message }: { message?: string }) { return message ? <p role="alert" className="text-sm text-destructive">{message}</p> : null; }
 
 export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const { snapshot, loading, error, refresh } = usePrototypeData();
-  const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState<CatalogEntity | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<CatalogEntity | null>(null);
-  const [name, setName] = useState("");
-  const [secondary, setSecondary] = useState("");
-  const [relationId, setRelationId] = useState("");
-  const [color, setColor] = useState(DEFAULT_CLASS_COLOR);
-  const [active, setActive] = useState(true);
-
-  const values = useMemo(() => {
-    const source = snapshot?.[kind] ?? [];
-    return source.filter((item) => getName(item).toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es")));
-  }, [snapshot, kind, query]);
-
-  function openForm(entity?: CatalogEntity) {
-    setEditing(entity ?? null);
-    setName(entity?.name ?? "");
-    if (kind === "academicYears") setSecondary(String((entity as AcademicYear | undefined)?.year ?? 2026));
-    else if (kind === "timeSlots") setSecondary(String((entity as TimeSlot | undefined)?.startTime ?? "08:00"));
-    else setSecondary(("abbreviation" in (entity ?? {}) ? (entity as Institution | Subject).abbreviation : "") ?? "");
-    if (kind === "institutions") setRelationId(String((entity as Institution | undefined)?.locationId ?? snapshot?.locations[0]?.id ?? ""));
-    if (kind === "groups") setRelationId(String((entity as StudentGroup | undefined)?.institutionId ?? snapshot?.institutions[0]?.id ?? ""));
-    if (entity && "color" in entity) setColor(entity.color ?? DEFAULT_CLASS_COLOR);
-    if (entity && "active" in entity) setActive(entity.active);
-    setFormOpen(true);
-  }
-
-  async function save() {
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      toast.error("El nombre es obligatorio.");
-      return;
-    }
-    const now = scheduleApplication.nowIso();
-    const id = editing?.id ?? scheduleApplication.generateId();
-    try {
-      let result;
-      if (kind === "academicYears") {
-        const year = Number(secondary);
-        if (!Number.isInteger(year)) return void toast.error("Ingresá un año válido.");
-        result = await scheduleApplication.saveAcademicYear({ id: id as AcademicYear["id"], name: trimmedName, year, active, createdAt: "createdAt" in (editing ?? {}) ? (editing as AcademicYear).createdAt : now, updatedAt: now });
-      } else if (kind === "locations") {
-        result = await scheduleApplication.saveLocation({ id: id as Location["id"], name: trimmedName, createdAt: "createdAt" in (editing ?? {}) ? (editing as Location).createdAt : now, updatedAt: now });
-      } else if (kind === "institutions") {
-        if (!relationId) return void toast.error("Seleccioná una localidad.");
-        result = await scheduleApplication.saveInstitution({ id: id as Institution["id"], name: trimmedName, abbreviation: secondary.trim() || undefined, locationId: relationId as Institution["locationId"], color, createdAt: "createdAt" in (editing ?? {}) ? (editing as Institution).createdAt : now, updatedAt: now });
-      } else if (kind === "subjects") {
-        result = await scheduleApplication.saveSubject({ id: id as Subject["id"], name: trimmedName, abbreviation: secondary.trim() || undefined, color, createdAt: "createdAt" in (editing ?? {}) ? (editing as Subject).createdAt : now, updatedAt: now });
-      } else if (kind === "groups") {
-        if (!relationId) return void toast.error("Seleccioná una institución.");
-        result = await scheduleApplication.saveGroup({ id: id as StudentGroup["id"], name: trimmedName, institutionId: relationId as StudentGroup["institutionId"], color, active, createdAt: "createdAt" in (editing ?? {}) ? (editing as StudentGroup).createdAt : now, updatedAt: now });
-      } else {
-        const current = editing as TimeSlot | null;
-        const startTime = parseLocalTime(secondary);
-        const endTime = parseLocalTime(relationId || "09:30");
-        if (!startTime.ok || !endTime.ok) return void toast.error("Ingresá horas válidas.");
-        result = await scheduleApplication.saveTimeSlot({ id: id as TimeSlot["id"], name: trimmedName, startTime: startTime.value, endTime: endTime.value, order: current?.order ?? (snapshot?.timeSlots.length ?? 0) + 1, active });
-      }
-      if (!result.ok) return void toast.error(result.error.message);
-      await refresh();
-      setFormOpen(false);
-      toast.success(`${metadata[kind].singular} guardado correctamente.`);
-    } catch {
-      toast.error("No se pudo guardar el registro simulado.");
-    }
-  }
-
-  async function remove() {
-    if (!deleteTarget) return;
-    const id = deleteTarget.id;
-    const result =
-      kind === "academicYears" ? await scheduleApplication.deleteAcademicYear(id as AcademicYear["id"]) :
-      kind === "locations" ? await scheduleApplication.deleteLocation(id as Location["id"]) :
-      kind === "institutions" ? await scheduleApplication.deleteInstitution(id as Institution["id"]) :
-      kind === "subjects" ? await scheduleApplication.deleteSubject(id as Subject["id"]) :
-      kind === "groups" ? await scheduleApplication.deleteGroup(id as StudentGroup["id"]) :
-      await scheduleApplication.deleteTimeSlot(id as TimeSlot["id"]);
-    if (!result.ok) {
-      toast.error(result.error.message);
-      return;
-    }
-    await refresh();
-    setDeleteTarget(null);
-    toast.success("Registro eliminado del prototipo.");
-  }
-
+  const [query, setQuery] = useState(""); const [filter, setFilter] = useState("all");
+  const [editing, setEditing] = useState<CatalogEntity | null>(null); const [formOpen, setFormOpen] = useState(false); const [deleteTarget, setDeleteTarget] = useState<CatalogEntity | null>(null);
+  const form = useForm<CatalogFormValues>({ resolver: zodResolver(schemas[kind] as never) as unknown as Resolver<CatalogFormValues>, defaultValues: defaults, mode: "onBlur" });
+  const selectedColor = useWatch({ control: form.control, name: "color" });
+  const values = useMemo(() => snapshot?.[kind] ?? [], [snapshot, kind]);
+  const filtered = useMemo(() => values.filter((item) => {
+    const needle = normalize(query); const text = [item.name, "abbreviation" in item ? item.abbreviation ?? "" : ""].join(" ");
+    if (!normalize(text).includes(needle)) return false;
+    if (filter === "all") return true;
+    if (kind === "institutions") return (item as Institution).locationId === filter;
+    if (kind === "groups") { const group = item as StudentGroup; return filter === "active" ? group.active : filter === "inactive" ? !group.active : group.institutionId === filter || group.subjectId === filter; }
+    return true;
+  }), [values, query, filter, kind]);
   const info = metadata[kind];
-  if (loading) return <FeedbackState kind="loading" />;
-  if (error || !snapshot) return <FeedbackState kind="error" onRetry={() => void refresh()} />;
 
-  return (
-    <div className="space-y-7 pb-8">
-      <PageHeader title={info.title} description={info.description} actions={<Button onClick={() => openForm()}><Plus aria-hidden="true" />Agregar</Button>} />
-      <Card className="border-0 shadow-card">
-        <CardHeader className="border-b">
-          <CardTitle>Registros del prototipo</CardTitle>
-          <CardDescription>Los cambios permanecen en memoria mientras la aplicación siga abierta.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Label htmlFor={`search-${kind}`} className="sr-only">Buscar</Label>
-          <div className="relative mb-5 max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted-foreground" aria-hidden="true" />
-            <Input id={`search-${kind}`} value={query} onChange={(event) => setQuery(event.target.value)} className="pl-10" placeholder={`Buscar ${info.title.toLocaleLowerCase("es")}…`} />
-          </div>
-          {values.length === 0 ? <FeedbackState kind={query ? "no-results" : "empty"} /> : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {values.map((entity) => (
-                <article key={entity.id} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-background p-4">
-                  {"color" in entity ? <span className="size-4 shrink-0 rounded-full border" style={{ backgroundColor: entity.color }} aria-label={`Color configurado para ${entity.name}`} /> : null}
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate font-semibold">{getName(entity)}</h2>
-                    <p className="mt-1 truncate text-xs text-muted-foreground">{getDetail(entity, kind)}</p>
-                  </div>
-                  <Button variant="ghost" size="icon" onClick={() => openForm(entity)} aria-label={`Editar ${entity.name}`}><Pencil aria-hidden="true" /></Button>
-                  <Button variant="ghost" size="icon" onClick={() => setDeleteTarget(entity)} aria-label={`Eliminar ${entity.name}`}><Trash2 aria-hidden="true" /></Button>
-                </article>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{editing ? "Editar" : "Agregar"} {info.singular}</DialogTitle>
-            <DialogDescription>Formulario simple conectado al repositorio en memoria.</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-2">
-            <div className="grid gap-2"><Label htmlFor="catalog-name">Nombre</Label><Input id="catalog-name" value={name} onChange={(event) => setName(event.target.value)} autoFocus /></div>
-            {kind === "academicYears" ? <div className="grid gap-2"><Label htmlFor="catalog-year">Año</Label><Input id="catalog-year" type="number" value={secondary} onChange={(event) => setSecondary(event.target.value)} /></div> : null}
-            {kind === "institutions" || kind === "subjects" ? <div className="grid gap-2"><Label htmlFor="catalog-abbreviation">Abreviatura (opcional)</Label><Input id="catalog-abbreviation" value={secondary} onChange={(event) => setSecondary(event.target.value)} /></div> : null}
-            {kind === "institutions" ? <div className="grid gap-2"><Label>Localidad</Label><Select value={relationId} onValueChange={setRelationId}><SelectTrigger className="w-full"><SelectValue placeholder="Seleccionar" /></SelectTrigger><SelectContent>{snapshot.locations.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div> : null}
-            {kind === "groups" ? <div className="grid gap-2"><Label>Institución</Label><Select value={relationId} onValueChange={setRelationId}><SelectTrigger className="w-full"><SelectValue placeholder="Seleccionar" /></SelectTrigger><SelectContent>{snapshot.institutions.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div> : null}
-            {kind === "timeSlots" ? <div className="grid grid-cols-2 gap-3"><div className="grid gap-2"><Label htmlFor="starts-at">Inicio</Label><Input id="starts-at" type="time" value={secondary} onChange={(event) => setSecondary(event.target.value)} /></div><div className="grid gap-2"><Label htmlFor="ends-at">Fin</Label><Input id="ends-at" type="time" value={relationId || "09:30"} onChange={(event) => setRelationId(event.target.value)} /></div></div> : null}
-            {kind === "institutions" || kind === "subjects" || kind === "groups" ? <div className="grid gap-2"><Label htmlFor="catalog-color">Color sugerido</Label><Input id="catalog-color" type="color" value={color} onChange={(event) => setColor(event.target.value)} className="w-full" /></div> : null}
-            {kind === "academicYears" || kind === "groups" || kind === "timeSlots" ? <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />Activo</label> : null}
-          </div>
-          <DialogFooter><Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button><Button onClick={() => void save()}>Guardar</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>¿Eliminar {info.singular}?</AlertDialogTitle><AlertDialogDescription>Se quitará “{deleteTarget?.name}” de esta sesión simulada.</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => void remove()}>Eliminar</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
-  );
+  function openForm(entity: CatalogEntity | null = null) { setEditing(entity); form.reset(entityValues(entity, kind)); setFormOpen(true); }
+  async function save(data: CatalogFormValues) {
+    const now = scheduleApplication.nowIso(); const id = editing?.id ?? scheduleApplication.generateId(); let result;
+    if (kind === "academicYears") result = await scheduleApplication.saveAcademicYear({ id: id as AcademicYear["id"], name: data.name, year: data.year, active: data.active, createdAt: editing && "createdAt" in editing ? editing.createdAt : now, updatedAt: now });
+    else if (kind === "locations") result = await scheduleApplication.saveLocation({ id: id as Location["id"], name: data.name, createdAt: editing && "createdAt" in editing ? editing.createdAt : now, updatedAt: now });
+    else if (kind === "institutions") result = await scheduleApplication.saveInstitution({ id: id as Institution["id"], name: data.name, abbreviation: data.abbreviation || undefined, locationId: data.locationId as Institution["locationId"], color: data.color || undefined, createdAt: editing && "createdAt" in editing ? editing.createdAt : now, updatedAt: now });
+    else if (kind === "subjects") result = await scheduleApplication.saveSubject({ id: id as Subject["id"], name: data.name, abbreviation: data.abbreviation || undefined, color: data.color || undefined, createdAt: editing && "createdAt" in editing ? editing.createdAt : now, updatedAt: now });
+    else if (kind === "groups") result = await scheduleApplication.saveGroup({ id: id as StudentGroup["id"], name: data.name, institutionId: data.institutionId as StudentGroup["institutionId"], subjectId: data.subjectId ? data.subjectId as StudentGroup["subjectId"] : undefined, color: data.color || undefined, active: data.active, createdAt: editing && "createdAt" in editing ? editing.createdAt : now, updatedAt: now });
+    else result = await scheduleApplication.saveTimeSlot({ id: id as TimeSlot["id"], name: data.name, startTime: data.startTime as TimeSlot["startTime"], endTime: data.endTime as TimeSlot["endTime"], order: data.order, active: data.active });
+    if (!result.ok) { toast.error(result.error.code === "REFERENCE_CONFLICT" ? "No se puede completar la operación porque el registro tiene referencias." : result.error.message); return; }
+    await refresh(); setFormOpen(false); toast.success(`${info.singular} guardado correctamente.`);
+  }
+  async function remove() { if (!deleteTarget) return; const id = deleteTarget.id; const result = kind === "academicYears" ? await scheduleApplication.deleteAcademicYear(id as AcademicYear["id"]) : kind === "locations" ? await scheduleApplication.deleteLocation(id as Location["id"]) : kind === "institutions" ? await scheduleApplication.deleteInstitution(id as Institution["id"]) : kind === "subjects" ? await scheduleApplication.deleteSubject(id as Subject["id"]) : kind === "groups" ? await scheduleApplication.deleteGroup(id as StudentGroup["id"]) : await scheduleApplication.deleteTimeSlot(id as TimeSlot["id"]); if (!result.ok) { toast.error(result.error.code === "REFERENCE_CONFLICT" ? "No se puede eliminar porque este registro está en uso." : result.error.message); return; } await refresh(); setDeleteTarget(null); toast.success(`${info.singular} eliminado.`); }
+  async function reorder(slot: TimeSlot, direction: -1 | 1) { const ordered = [...(snapshot?.timeSlots ?? [])].sort((a, b) => a.order - b.order); const index = ordered.findIndex((item) => item.id === slot.id); const other = ordered[index + direction]; if (!other) return; const first = await scheduleApplication.saveTimeSlot({ ...slot, order: other.order }); const second = first.ok ? await scheduleApplication.saveTimeSlot({ ...other, order: slot.order }) : first; if (!second.ok) return toast.error(second.error.message); await refresh(); }
+  if (loading) return <FeedbackState kind="loading" />; if (error || !snapshot) return <FeedbackState kind="error" onRetry={() => void refresh()} />;
+  const field = (name: keyof CatalogFormValues) => form.register(name);
+  return <div className="space-y-7 pb-8"><PageHeader title={info.title} description={info.description} actions={<Button onClick={() => openForm()}><Plus aria-hidden="true" />Agregar</Button>} />
+    <Card className="border-0 shadow-card"><CardHeader className="border-b"><CardTitle>{values.length} registros</CardTitle><CardDescription>Los cambios permanecen en memoria mientras la aplicación siga abierta.</CardDescription></CardHeader><CardContent className="space-y-5"><div className="flex flex-col gap-3 sm:flex-row"><div className="relative flex-1"><Label htmlFor={`search-${kind}`} className="sr-only">Buscar</Label><Search className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted-foreground" aria-hidden="true" /><Input id={`search-${kind}`} value={query} onChange={(event) => setQuery(event.target.value)} className="pl-10" placeholder={`Buscar ${info.title.toLocaleLowerCase("es")}…`} /></div>{query ? <Button variant="outline" onClick={() => setQuery("")}><X aria-hidden="true" />Limpiar</Button> : null}{(kind === "institutions" || kind === "groups") ? <select aria-label="Filtrar registros" className="min-h-11 rounded-md border bg-background px-3" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">Todos</option>{kind === "institutions" ? snapshot.locations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>) : <><option value="active">Activos</option><option value="inactive">Inactivos</option>{snapshot.institutions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</>}</select> : null}</div>
+    {filtered.length === 0 ? <FeedbackState kind={query || filter !== "all" ? "no-results" : "empty"} /> : <div className="grid gap-3 lg:grid-cols-2">{[...filtered].sort((a, b) => kind === "timeSlots" ? (a as TimeSlot).order - (b as TimeSlot).order : a.name.localeCompare(b.name, "es")).map((entity) => { const detail = kind === "timeSlots" ? `${(entity as TimeSlot).startTime}–${(entity as TimeSlot).endTime} · orden ${(entity as TimeSlot).order}` : kind === "groups" ? `${snapshot.institutions.find((x) => x.id === (entity as StudentGroup).institutionId)?.name ?? "Institución"} · ${(entity as StudentGroup).active ? "Activo" : "Inactivo"}` : "abbreviation" in entity && entity.abbreviation ? entity.abbreviation : kind === "academicYears" ? `${(entity as AcademicYear).year} · ${(entity as AcademicYear).active ? "Activo" : "Inactivo"}` : "Disponible"; const color = "color" in entity ? entity.color : undefined; return <article key={entity.id} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-background p-4"><span className="size-4 shrink-0 rounded-full border" style={{ backgroundColor: color ?? "var(--muted)" }} aria-label={color ? `Color configurado para ${entity.name}` : "Color heredado"} /><div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{entity.name}</h2><p className="mt-1 truncate text-xs text-muted-foreground">{detail}</p></div>{kind === "timeSlots" ? <><Button variant="ghost" size="icon" aria-label={`Subir ${entity.name}`} disabled={(entity as TimeSlot).order === Math.min(...snapshot.timeSlots.map((item) => item.order))} onClick={() => void reorder(entity as TimeSlot, -1)}><ArrowUp aria-hidden="true" /></Button><Button variant="ghost" size="icon" aria-label={`Bajar ${entity.name}`} disabled={(entity as TimeSlot).order === Math.max(...snapshot.timeSlots.map((item) => item.order))} onClick={() => void reorder(entity as TimeSlot, 1)}><ArrowDown aria-hidden="true" /></Button></> : null}<Button variant="ghost" size="icon" onClick={() => openForm(entity)} aria-label={`Editar ${entity.name}`}><Pencil aria-hidden="true" /></Button><Button variant="ghost" size="icon" onClick={() => setDeleteTarget(entity)} aria-label={`Eliminar ${entity.name}`}><Trash2 aria-hidden="true" /></Button></article>; })}</div>}</CardContent></Card>
+    <Dialog open={formOpen} onOpenChange={setFormOpen}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>{editing ? "Editar" : "Agregar"} {info.singular}</DialogTitle><DialogDescription>La validación del formulario mejora la entrada; el dominio conserva las reglas definitivas.</DialogDescription></DialogHeader><form className="grid gap-4 py-2" onSubmit={form.handleSubmit(save)}><div className="grid gap-2"><Label htmlFor="catalog-name">Nombre</Label><Input id="catalog-name" autoFocus {...field("name")} /><FieldError message={form.formState.errors.name?.message} /></div>
+      {kind === "academicYears" ? <div className="grid gap-2"><Label htmlFor="catalog-year">Año</Label><Input id="catalog-year" type="number" {...form.register("year", { valueAsNumber: true })} /><FieldError message={form.formState.errors.year?.message} /></div> : null}
+      {(kind === "institutions" || kind === "subjects") ? <div className="grid gap-2"><Label htmlFor="catalog-abbreviation">Abreviatura (opcional)</Label><Input id="catalog-abbreviation" {...field("abbreviation")} /><FieldError message={form.formState.errors.abbreviation?.message} /></div> : null}
+      {kind === "institutions" ? <div className="grid gap-2"><Label htmlFor="catalog-location">Localidad</Label><select id="catalog-location" className="min-h-11 rounded-md border bg-background px-3" {...field("locationId")}><option value="">Seleccionar</option>{snapshot.locations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><FieldError message={form.formState.errors.locationId?.message} /></div> : null}
+      {kind === "groups" ? <><div className="grid gap-2"><Label htmlFor="catalog-institution">Institución</Label><select id="catalog-institution" className="min-h-11 rounded-md border bg-background px-3" {...field("institutionId")}><option value="">Seleccionar</option>{snapshot.institutions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><FieldError message={form.formState.errors.institutionId?.message} /></div><div className="grid gap-2"><Label htmlFor="catalog-subject">Materia (opcional)</Label><select id="catalog-subject" className="min-h-11 rounded-md border bg-background px-3" {...field("subjectId")}><option value="">Sin materia</option>{snapshot.subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div></> : null}
+      {kind === "timeSlots" ? <><div className="grid grid-cols-2 gap-3"><div className="grid gap-2"><Label htmlFor="catalog-start">Inicio</Label><Input id="catalog-start" type="time" {...field("startTime")} /><FieldError message={form.formState.errors.startTime?.message} /></div><div className="grid gap-2"><Label htmlFor="catalog-end">Fin</Label><Input id="catalog-end" type="time" {...field("endTime")} /><FieldError message={form.formState.errors.endTime?.message} /></div></div><div className="grid gap-2"><Label htmlFor="catalog-order">Orden</Label><Input id="catalog-order" type="number" {...form.register("order", { valueAsNumber: true })} /><FieldError message={form.formState.errors.order?.message} /></div></> : null}
+      {(kind === "institutions" || kind === "subjects" || kind === "groups") ? <ColorPickerField value={selectedColor ?? ""} onChange={(value) => form.setValue("color", value, { shouldValidate: true })} error={form.formState.errors.color?.message} inheritedFrom={kind === "groups" ? "la institución o materia" : "el sistema"} /> : null}
+      {(kind === "academicYears" || kind === "groups" || kind === "timeSlots") ? <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5" {...field("active")} />Activo</label> : null}
+      <DialogFooter><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button><Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Guardando…" : "Guardar"}</Button></DialogFooter></form></DialogContent></Dialog>
+    <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>¿Eliminar {info.singular}?</AlertDialogTitle><AlertDialogDescription>Esta acción no elimina en cascada. Si el registro tiene referencias, se conservará sin cambios.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => void remove()}>Eliminar</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+  </div>;
 }

@@ -12,7 +12,8 @@ Este documento contiene el plan general aprobado para construir Planificador Doc
 | 2.5 — Consolidación de arquitectura y sistema visual | Completada y verificada |
 | 3 — Prototipo navegable con datos simulados | Completada y verificada |
 | 4 — Dominio y Repository en memoria | Completada y verificada |
-| 5 en adelante | Pendientes de autorización |
+| 5 — CRUD de catálogos y colores | Completada y verificada |
+| 6 en adelante | Pendientes de autorización |
 
 ## Decisiones generales
 
@@ -506,6 +507,8 @@ Crear el núcleo independiente de React y persistencia.
   Supabase; cada adaptador futuro debe ejecutar la misma suite contractual.
 
 ## Fase 5 — CRUD de catálogos y colores
+
+**Estado:** Completada y verificada.
 
 **Objetivo**
 

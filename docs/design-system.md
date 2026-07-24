@@ -69,6 +69,11 @@ El texto se calcula automáticamente según la luminancia. Cada tarjeta mantiene
 además identificación textual completa, por lo que el color nunca es la única
 señal.
 
+La paleta sugerida para los catálogos vive en `ColorPickerField`. El componente
+permite preset, selector nativo, hexadecimal, vista previa con contraste
+automático y retorno a color heredado; nunca reimplementa la precedencia del
+dominio.
+
 ## Tema
 
 `ThemeProvider` expone un contrato estable y aplica `data-theme`. Solo existe

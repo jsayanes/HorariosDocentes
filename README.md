@@ -76,7 +76,7 @@ Las responsabilidades y reglas de dependencia están en
 
 ## Estado funcional
 
-La Fase 4 mantiene activas las flags `prototype`, `mockRepository` y
+Las fases 4 y 5 mantienen activas las flags `prototype`, `mockRepository` y
 `weeklyOverrides`. Están disponibles:
 
 - dashboard alimentado desde la capa de aplicación;
@@ -90,6 +90,8 @@ La Fase 4 mantiene activas las flags `prototype`, `mockRepository` y
 - errores de dominio tipados y resultados discriminados;
 - semana efectiva pura con trazabilidad de origen;
 - 68 pruebas unitarias/contractuales con umbrales de cobertura.
+- formularios de catálogo con React Hook Form y Zod, búsqueda, filtros,
+  confirmación de eliminación y colores opcionales/heredados.
 
 Los datos se reinician al recargar la aplicación. No se usa `localStorage`,
 IndexedDB, Dexie, Supabase, autenticación ni cifrado. El arrastre con dnd-kit

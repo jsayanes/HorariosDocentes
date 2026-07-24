@@ -44,3 +44,10 @@ cambios, fallo simulado sin pérdida de estado, restauración de movimientos,
 cancelaciones y extras, conservación del horario base y deshabilitación del
 botón cuando la semana no contiene cambios. También se recorrieron todas las
 rutas disponibles sin errores ni advertencias de consola.
+
+## Verificación de Fase 5
+
+Se añadieron pruebas de schemas Zod para normalización, obligatoriedad, horas,
+rangos y colores, además de una prueba de interacción para `ColorPickerField`.
+La suite total contiene 73 pruebas. Las pruebas de presentación usan jsdom y
+Testing Library; los umbrales del núcleo permanecen sin cambios.

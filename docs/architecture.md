@@ -38,7 +38,7 @@ app/presentation → application → domain
 - `presentation` invoca casos de uso; no consulta persistencia directamente.
 - `app` se limita a rutas, metadata, layouts y composición.
 
-## Implementación actual — Fase 4
+## Implementación actual — Fase 5
 
 - `domain/shared` contiene `Result`, errores tipados, `Clock`, `IdGenerator` e
   IDs nominales.
@@ -55,6 +55,9 @@ app/presentation → application → domain
   aislamiento, reset, fallos simulados y restauración atómica.
 - `config/prototype-composition.ts` inyecta Repository, reloj y generadores.
 - `presentation/features` agrupa dashboard, catálogos y planificación.
+- `presentation/features/catalogs` contiene schemas de entrada, el CRUD
+  compartido y un selector de color reutilizable; la presentación continúa
+  llamando exclusivamente a la fachada de aplicación.
 - `test/fixtures` contiene datos realistas, pero la presentación nunca los
   importa directamente.
 
