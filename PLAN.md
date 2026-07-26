@@ -13,7 +13,12 @@ Este documento contiene el plan general aprobado para construir Planificador Doc
 | 3 — Prototipo navegable con datos simulados | Completada y verificada |
 | 4 — Dominio y Repository en memoria | Completada y verificada |
 | 5 — CRUD de catálogos y colores | Completada y verificada |
-| 6 en adelante | Pendientes de autorización |
+| 6 — Horario base y grilla semanal | Completada y verificada con excepción documentada de dependencias de desarrollo |
+| 7 — Solapamientos como única regla | Completada y verificada con excepción documentada de dependencias de desarrollo |
+| 8 — dnd-kit y guardado automático | Completada y verificada con excepción documentada de dependencias de desarrollo |
+| 9 — Gestión completa de cambios semanales | Completada y verificada con excepción documentada de dependencias de desarrollo |
+| 10 — Persistencia local con Dexie | Completada y verificada |
+| 11 en adelante | Pendientes de autorización |
 
 ## Decisiones generales
 
@@ -553,6 +558,8 @@ Administrar años, localidades, instituciones, materias, grupos, franjas y sus c
 
 ## Fase 6 — Horario base y grilla semanal
 
+**Estado:** Completada y verificada el 2026-07-24.
+
 **Objetivo**
 
 Crear el horario base y visualizar la semana efectiva.
@@ -593,8 +600,26 @@ Crear el horario base y visualizar la semana efectiva.
 **Riesgos o decisiones pendientes**
 
 - La grilla usa filas configuradas, no una escala continua de minutos.
+- `npm audit` mantiene nueve vulnerabilidades altas transitivas de desarrollo
+  en la cadena ESLint/minimatch/brace-expansion; `npm audit --omit=dev` informa
+  cero vulnerabilidades. La actualización requiere evaluar una migración mayor
+  a ESLint 10 sin usar `--force`; ver `docs/technical-debt.md`.
+
+**Verificación de cierre**
+
+- 130 pruebas en 20 archivos; cobertura global: 93.98% statements, 85.87%
+  branches, 96.81% functions y 98.64% lines.
+- Revisión manual poblada y vacía en 1280, 768 y 375 px, con scroll
+  horizontal, encabezado y columna horaria sticky, textos contenidos y sin
+  overflow global.
+- Las fixtures internas de desarrollo permiten auditar estados vacíos sin
+  persistencia; se ignoran fuera de desarrollo.
+- Se incorporó trabajo adelantado de las fases 7, 8, 9 y 14, sin marcar esas
+  fases como completadas.
 
 ## Fase 7 — Solapamiento como única regla
+
+**Estado:** Completada y verificada el 2026-07-24.
 
 **Objetivo**
 
@@ -637,6 +662,21 @@ Centralizar y demostrar la única prohibición de planificación.
 **Riesgos o decisiones pendientes**
 
 - Evitar duplicar la fórmula en UI o infraestructura.
+
+**Verificación de cierre**
+
+- La regla temporal usa intervalos semiabiertos `[inicio, fin)`, compara por
+  día y por tiempos reales, excluye la clase editada y valida contra la semana
+  efectiva.
+- Se verificaron altas y ediciones de clases base, movimientos, extraordinarias
+  y cancelaciones: los conflictos se bloquean de forma atómica, las franjas
+  adyacentes se permiten y el horario base permanece inmutable.
+- La fórmula queda centralizada en dominio; la presentación solo traduce el
+  error a un mensaje claro y conserva el formulario para corregirlo.
+- 149 pruebas en 20 archivos; cobertura global: 94.12% statements, 86.10%
+  branches, 96.81% functions y 98.64% lines.
+- `npm audit` mantiene nueve vulnerabilidades altas exclusivas de desarrollo
+  ya documentadas; `npm audit --omit=dev` informa cero vulnerabilidades.
 
 ## Fase 8 — dnd-kit y guardado automático
 
@@ -684,6 +724,27 @@ Mover tarjetas con puntero, tacto y teclado, guardando el cambio semanal.
 
 - Evitar escrituras concurrentes sobre la misma clase.
 
+**Estado: completada el 25 de julio de 2026.**
+
+**Verificación de cierre**
+
+- DnD implementado con `PointerSensor`, `TouchSensor` (180 ms y tolerancia de
+  8 px) y `KeyboardSensor`; los destinos codifican día y franja, y las tarjetas
+  usan un handle accesible con IDs estables.
+- El guardado automático crea o actualiza el cambio semanal contra la semana
+  efectiva, mantiene el horario base intacto y conserva la interfaz ante
+  solapamiento o error de repository. La concurrencia se limita por identidad
+  de tarjeta y la reconstrucción con el mismo repository conserva el cambio.
+- Se verificaron clase base, movimiento existente y extraordinaria, mouse,
+  touch, teclado, cancelación, reintento, atomicidad y ausencia de duplicados.
+- Los anuncios accesibles informan inicio, destino, cancelación, guardado,
+  éxito, bloqueo, error e ignorados; se conserva la región nativa de dnd-kit
+  sin mensajes técnicos duplicados.
+- 216 pruebas en 28 archivos; cobertura global: 94.12% statements, 86.10%
+  branches, 96.81% functions y 98.64% lines.
+- `npm audit` mantiene nueve vulnerabilidades altas exclusivas de desarrollo
+  ya documentadas; `npm audit --omit=dev` informa cero vulnerabilidades.
+
 ## Fase 9 — Gestión completa de cambios semanales
 
 **Objetivo**
@@ -730,7 +791,27 @@ Implementar movimiento, cancelación, clase extraordinaria, edición, eliminaci�
 
 - Definir una señal visual accesible para cancelaciones sin ocupar una clase efectiva.
 
+**Estado: completada el 25 de julio de 2026.**
+
+**Verificación de cierre**
+
+- Las cancelaciones, extraordinarias y movimientos semanales se crean, editan,
+  eliminan o revierten únicamente para la semana seleccionada. La restauración
+  completa elimina los tres tipos de cambio mediante confirmación accesible.
+- La semana efectiva, la grilla y el panel se recalculan después de cada
+  operación; el horario base permanece inmutable y los errores conservan el
+  estado previo para permitir reintentar sin duplicados ni cambios parciales.
+- Se verificaron confirmaciones destructivas, cancelación de diálogos,
+  restauración individual, restauración completa, aislamiento entre semanas y
+  atomicidad de errores de repository y solapamiento.
+- 216 pruebas en 28 archivos; cobertura global: 94.12% statements, 86.10%
+  branches, 96.81% functions y 98.64% lines.
+- `npm audit` mantiene nueve vulnerabilidades altas exclusivas de desarrollo
+  ya documentadas; `npm audit --omit=dev` informa cero vulnerabilidades.
+
 ## Fase 10 — Persistencia local con Dexie
+
+**Estado:** Completada y verificada el 2026-07-25.
 
 **Objetivo**
 

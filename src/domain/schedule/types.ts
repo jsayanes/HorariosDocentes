@@ -14,6 +14,8 @@ export type WeeklyChangeId = Brand<string, "WeeklyChangeId">;
 export type EffectiveClassId = Brand<string, "EffectiveClassId">;
 
 export type PersistenceMode = "memory" | "local" | "cloud";
+export type ScheduleShift = "morning" | "intershift" | "afternoon" | "evening";
+export type ScheduleGridSettings = { activeDays: DayOfWeek[] };
 
 export type AcademicYear = {
   id: AcademicYearId;
@@ -64,6 +66,8 @@ export type StudentGroup = {
 export type TimeSlot = {
   id: TimeSlotId;
   name: string;
+  shift: ScheduleShift;
+  periodLabel: string;
   startTime: LocalTime;
   endTime: LocalTime;
   order: number;

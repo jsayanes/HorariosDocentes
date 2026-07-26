@@ -1,11 +1,13 @@
 import { ValidationError } from "@/domain/shared/errors";
 import { err, ok, type Result } from "@/domain/shared/result";
-import type { TimeSlot, TimeSlotId } from "@/domain/schedule/types";
+import type { ScheduleShift, TimeSlot, TimeSlotId } from "@/domain/schedule/types";
 import { createTimeRange } from "@/domain/schedule/value-objects/time-range";
 
 export type TimeSlotInput = {
   id: TimeSlotId;
   name: string;
+  shift?: ScheduleShift;
+  periodLabel?: string;
   startTime: string;
   endTime: string;
   order: number;
@@ -30,6 +32,8 @@ export function createTimeSlot(
   return ok({
     id: input.id,
     name,
+    shift: input.shift ?? "morning",
+    periodLabel: (input.periodLabel ?? name).trim(),
     startTime: range.value.start,
     endTime: range.value.end,
     order: input.order,

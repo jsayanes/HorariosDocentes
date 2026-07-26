@@ -10,7 +10,7 @@ type FeedbackStateProps = {
 };
 
 const defaults = {
-  loading: { title: "Cargando información", description: "Estamos preparando los datos del prototipo.", icon: LoaderCircle },
+  loading: { title: "Cargando información", description: "Estamos preparando tus datos locales.", icon: LoaderCircle },
   empty: { title: "Todavía no hay datos", description: "Agregá el primer registro para comenzar.", icon: Inbox },
   error: { title: "No pudimos cargar la información", description: "Intentá nuevamente sin perder tus cambios.", icon: AlertTriangle },
   "no-results": { title: "No encontramos resultados", description: "Probá con otra búsqueda.", icon: SearchX },

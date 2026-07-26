@@ -98,8 +98,8 @@
   --app-sidebar-width: 17.5rem;
   --app-content-max-width: 100rem;
   --app-schedule-preview-min-width: 40rem;
-  --app-schedule-board-min-width: 78rem;
-  --app-schedule-cell-min-height: 9.5rem;
+  --app-schedule-board-min-width: 43rem;
+  --app-schedule-cell-min-height: 2.75rem;
   --app-placeholder-min-height: 22rem;
   --app-mobile-navigation-width: min(88vw, 22rem);
   --app-min-viewport-width: 20rem;
@@ -129,7 +129,13 @@
 
 @utility schedule-board-grid {
   display: grid;
-  grid-template-columns: 7.5rem repeat(7, minmax(9.5rem, 1fr));
+  grid-template-columns: 4.5rem repeat(6, minmax(6.75rem, 1fr));
+
+@media (min-width: 40rem) {
+  .schedule-board-grid {
+    grid-template-columns: 5.75rem repeat(6, minmax(8rem, 1fr));
+  }
+}
 }
 
 @utility min-h-placeholder {

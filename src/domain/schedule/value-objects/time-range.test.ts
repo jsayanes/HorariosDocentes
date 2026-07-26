@@ -37,11 +37,22 @@ describe("LocalTime y TimeRange", () => {
     expect(createTimeRange("11:00", "10:00").ok).toBe(false);
   });
 
-  it("aplica intervalos semiabiertos", () => {
-    expect(intervalsOverlap(range("08:00", "10:00"), range("09:00", "11:00"))).toBe(true);
-    expect(intervalsOverlap(range("08:00", "10:00"), range("10:00", "11:00"))).toBe(false);
-    expect(intervalsOverlap(range("08:00", "12:00"), range("09:00", "10:00"))).toBe(true);
-    expect(intervalsOverlap(range("08:00", "10:00"), range("08:00", "10:00"))).toBe(true);
+  it.each([
+    ["intervalos idénticos", "08:00", "09:00", "08:00", "09:00", true],
+    ["segundo intervalo contenido", "08:00", "12:00", "09:00", "10:00", true],
+    ["primer intervalo contenido", "09:00", "10:00", "08:00", "12:00", true],
+    ["solapamiento parcial al comienzo", "08:00", "09:30", "09:00", "10:00", true],
+    ["solapamiento parcial al final", "09:00", "10:00", "08:00", "09:30", true],
+    ["intervalos consecutivos", "08:00", "09:00", "09:00", "10:00", false],
+    ["intervalo completamente anterior", "08:00", "09:00", "10:00", "11:00", false],
+    ["intervalo completamente posterior", "10:00", "11:00", "08:00", "09:00", false],
+    ["duraciones distintas sin solapamiento", "08:00", "08:45", "09:00", "10:30", false],
+  ])("evalúa %s con rangos semiabiertos", (_, startA, endA, startB, endB, expected) => {
+    const first = range(startA, endA);
+    const second = range(startB, endB);
+
+    expect(intervalsOverlap(first, second)).toBe(expected);
+    expect(intervalsOverlap(second, first)).toBe(expected);
   });
 });
 

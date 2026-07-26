@@ -6,6 +6,7 @@ import { MemoryClock } from "@/infrastructure/memory/memory-clock";
 import { MemoryIdGenerator } from "@/infrastructure/memory/memory-id-generator";
 import { MemoryScheduleRepository } from "@/infrastructure/memory/memory-schedule-repository";
 import { createInitialScheduleSnapshot } from "@/test/fixtures/schedule-fixtures";
+import { parseLocalTime } from "@/domain/schedule/value-objects/local-time";
 import {
   createBaseClass,
   deleteBaseClass,
@@ -83,6 +84,98 @@ describe("casos de uso del horario base", () => {
     if (!invalid.ok) expect(invalid.error.code).toBe("NOT_FOUND");
   });
 
+  it("edita una clase en su misma franja sin considerarla un solapamiento", async () => {
+    const original = await repository.findBaseClass(brandId<BaseClassId>("clase-01"));
+    if (!original) throw new Error("No se encontró la clase base para editar.");
+
+    const result = await updateBaseClass(repository, clock, {
+      ...original,
+      notes: "Actualización sin cambio horario",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.id).toBe(original.id);
+    expect(result.value.notes).toBe("Actualización sin cambio horario");
+    expect(await repository.listBaseClasses()).toHaveLength(15);
+    expect(await repository.findBaseClass(original.id)).toMatchObject({
+      id: original.id,
+      dayOfWeek: original.dayOfWeek,
+      timeSlotId: original.timeSlotId,
+      notes: "Actualización sin cambio horario",
+    });
+  });
+
+  it("bloquea la edición contra otra clase de distinta duración sin persistir cambios", async () => {
+    const snapshot = createInitialScheduleSnapshot();
+    snapshot.weeklyChanges = [];
+    snapshot.timeSlots = snapshot.timeSlots.map((slot) => {
+      if (slot.id === "franja-01") {
+        return { ...slot, startTime: validTime("08:00"), endTime: validTime("09:00") };
+      }
+      if (slot.id === "franja-02") {
+        return { ...slot, startTime: validTime("09:30"), endTime: validTime("11:00") };
+      }
+      if (slot.id === "franja-03") {
+        return { ...slot, startTime: validTime("08:00"), endTime: validTime("10:00") };
+      }
+      return slot;
+    });
+    snapshot.baseClasses = snapshot.baseClasses.filter((item) => item.id === "clase-01" || item.id === "clase-02");
+    repository = new MemoryScheduleRepository(snapshot);
+    const original = await repository.findBaseClass(brandId<BaseClassId>("clase-01"));
+    const other = await repository.findBaseClass(brandId<BaseClassId>("clase-02"));
+    if (!original || !other) throw new Error("No se encontraron las clases base de la prueba.");
+    const before = await repository.listBaseClasses();
+
+    const result = await updateBaseClass(repository, clock, {
+      ...original,
+      timeSlotId: brandId("franja-03"),
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe("SCHEDULE_OVERLAP");
+    expect(result.error).toMatchObject({
+      conflict: { conflictingClassId: other.id },
+    });
+    expect(await repository.listBaseClasses()).toEqual(before);
+    expect(await repository.findBaseClass(original.id)).toEqual(original);
+    expect(await repository.findBaseClass(other.id)).toEqual(other);
+    expect(await repository.listBaseClasses()).toHaveLength(2);
+  });
+
+  it("permite editar hacia una franja adyacente y conserva el id", async () => {
+    const snapshot = createInitialScheduleSnapshot();
+    snapshot.weeklyChanges = [];
+    snapshot.timeSlots = snapshot.timeSlots.map((slot) => {
+      if (slot.id === "franja-01") {
+        return { ...slot, startTime: validTime("08:00"), endTime: validTime("09:00") };
+      }
+      if (slot.id === "franja-02") {
+        return { ...slot, startTime: validTime("09:00"), endTime: validTime("10:30") };
+      }
+      return slot;
+    });
+    snapshot.baseClasses = snapshot.baseClasses
+      .filter((item) => item.id === "clase-01" || item.id === "clase-02")
+      .map((item) => item.id === "clase-01" ? { ...item, timeSlotId: brandId("franja-03") } : item);
+    repository = new MemoryScheduleRepository(snapshot);
+    const original = await repository.findBaseClass(brandId<BaseClassId>("clase-01"));
+    if (!original) throw new Error("No se encontró la clase base para editar.");
+
+    const result = await updateBaseClass(repository, clock, {
+      ...original,
+      timeSlotId: brandId("franja-01"),
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.id).toBe(original.id);
+    expect(result.value.timeSlotId).toBe(brandId("franja-01"));
+    expect(await repository.listBaseClasses()).toHaveLength(2);
+  });
+
   it("devuelve NotFound al actualizar o eliminar ausentes", async () => {
     const snapshot = await repository.getSnapshot();
     const missing = {
@@ -100,3 +193,9 @@ describe("casos de uso del horario base", () => {
     if (!result.ok) expect(result.error.code).toBe("REFERENCE_CONFLICT");
   });
 });
+
+function validTime(value: string) {
+  const result = parseLocalTime(value);
+  if (!result.ok) throw result.error;
+  return result.value;
+}

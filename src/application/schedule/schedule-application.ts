@@ -24,6 +24,7 @@ import type {
   WeeklyChangeId,
   WeeklyExtraClass,
   WeeklyMove,
+  ScheduleGridSettings,
 } from "@/domain/schedule/types";
 import type { WeekStart } from "@/domain/schedule/value-objects/week-start";
 import { weekStartFromDate } from "@/domain/schedule/value-objects/week-start";
@@ -85,6 +86,18 @@ export class ScheduleApplication {
     return executeRepositoryOperation("getSnapshot", async () =>
       ok(await this.dependencies.repository.getSnapshot()),
     );
+  }
+
+  getScheduleGridSettings(): Promise<Result<ScheduleGridSettings, DomainError>> {
+    return executeRepositoryOperation("getScheduleGridSettings", async () => ok(await this.dependencies.repository.getScheduleGridSettings()));
+  }
+
+  async saveScheduleGridSettings(value: ScheduleGridSettings): Promise<Result<ScheduleGridSettings, DomainError>> {
+    const canonical = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+    const activeDays = canonical.filter((day) => value.activeDays.includes(day));
+    if (activeDays.length !== value.activeDays.length || activeDays.length === 0) return err(new DomainError("VALIDATION_ERROR", "Seleccioná al menos un día visible."));
+    await this.dependencies.repository.saveScheduleGridSettings({ activeDays: [...activeDays] });
+    return ok({ activeDays: [...activeDays] });
   }
 
   getEffectiveWeek(

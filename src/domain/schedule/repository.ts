@@ -10,6 +10,7 @@ import type {
   Location,
   LocationId,
   ScheduleSnapshot,
+  ScheduleGridSettings,
   StudentGroup,
   Subject,
   SubjectId,
@@ -21,6 +22,8 @@ import type {
 import type { WeekStart } from "./value-objects/week-start";
 
 export interface ScheduleRepository {
+  getScheduleGridSettings(): Promise<ScheduleGridSettings>;
+  saveScheduleGridSettings(value: ScheduleGridSettings): Promise<void>;
   getSnapshot(): Promise<ScheduleSnapshot>;
   reset(snapshot: ScheduleSnapshot): Promise<void>;
 

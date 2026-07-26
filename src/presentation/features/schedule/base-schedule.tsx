@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
@@ -19,10 +19,11 @@ import {
 } from "@/components/ui/select";
 import type { BaseClass, EffectiveWeek } from "@/domain/schedule/types";
 import type { DayOfWeek } from "@/domain/schedule/value-objects/day-of-week";
-import { DAYS_OF_WEEK } from "@/domain/schedule/value-objects/day-of-week";
 import { PageHeader } from "@/presentation/components/layout/page-header";
 import { FeedbackState } from "@/presentation/components/states/feedback-state";
 import { ScheduleGrid } from "@/presentation/features/schedule/components/schedule-grid";
+import { BaseClassForm } from "@/presentation/features/schedule/components/base-class-form";
+import type { BaseClassFormValues } from "@/presentation/features/schedule/schedule-schemas";
 import { usePrototypeData } from "@/presentation/providers/prototype-data-provider";
 
 export function BaseSchedule() {
@@ -32,9 +33,6 @@ export function BaseSchedule() {
   const [editing, setEditing] = useState<BaseClass | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<BaseClass | null>(null);
-  const [day, setDay] = useState<DayOfWeek>("monday");
-  const [slotId, setSlotId] = useState("");
-  const [groupId, setGroupId] = useState("");
 
   const selectedYearId = yearId || snapshot?.academicYears.find((item) => item.active)?.id || snapshot?.academicYears[0]?.id || "";
   useEffect(() => {
@@ -52,35 +50,35 @@ export function BaseSchedule() {
 
   function openForm(value?: BaseClass) {
     setEditing(value ?? null);
-    setDay(value?.dayOfWeek ?? "monday");
-    setSlotId(String(value?.timeSlotId ?? snapshot?.timeSlots[0]?.id ?? ""));
-    setGroupId(String(value?.groupId ?? snapshot?.groups[0]?.id ?? ""));
     setFormOpen(true);
   }
 
-  async function save() {
-    if (!snapshot || !selectedYearId || !slotId || !groupId) return;
-    const group = snapshot.groups.find((item) => item.id === groupId);
+  async function save(data: BaseClassFormValues) {
+    if (!snapshot) return false;
+    const group = snapshot.groups.find((item) => item.id === data.groupId);
     const subject = snapshot.subjects.find((item) => item.id === group?.subjectId);
     const institution = snapshot.institutions.find((item) => item.id === group?.institutionId);
-    if (!group || !subject || !institution) return void toast.error("El grupo debe tener materia e institución.");
+    if (!group || !subject || !institution) { toast.error("El grupo debe tener materia e institución."); return false; }
     const now = scheduleApplication.nowIso();
     const value: BaseClass = {
       id: editing?.id ?? scheduleApplication.generateId<BaseClass["id"]>(),
-      academicYearId: selectedYearId as BaseClass["academicYearId"],
+      academicYearId: data.academicYearId as BaseClass["academicYearId"],
       groupId: group.id,
       subjectId: subject.id,
       institutionId: institution.id,
-      dayOfWeek: day,
-      timeSlotId: slotId as BaseClass["timeSlotId"],
+      dayOfWeek: data.dayOfWeek as DayOfWeek,
+      timeSlotId: data.timeSlotId as BaseClass["timeSlotId"],
+      color: data.color || undefined,
+      notes: data.notes || undefined,
       createdAt: editing?.createdAt ?? now,
       updatedAt: now,
     };
     const result = await scheduleApplication.saveBaseClass(value);
-    if (!result.ok) return void toast.error(result.error.message);
+    if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
     await refresh();
     setFormOpen(false);
     toast.success("Clase base guardada.");
+    return true;
   }
 
   async function remove() {
@@ -103,6 +101,11 @@ export function BaseSchedule() {
         <Select value={String(selectedYearId)} onValueChange={setYearId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{snapshot.academicYears.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select>
         <p className="text-sm text-muted-foreground">{baseWeek.classes.length} clases habituales</p>
       </div>
+      {baseWeek.classes.length === 0 ? (
+        <p role="status" className="rounded-xl border border-dashed bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+          Todavía no hay clases en el horario base. Agregá la primera clase para empezar.
+        </p>
+      ) : null}
       <ScheduleGrid
         classes={baseWeek.classes}
         timeSlots={snapshot.timeSlots}
@@ -120,12 +123,7 @@ export function BaseSchedule() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>{editing ? "Editar clase base" : "Agregar clase base"}</DialogTitle><DialogDescription>La validación impide solapamientos reales del mismo día y permite horarios consecutivos.</DialogDescription></DialogHeader>
-          <div className="grid gap-4">
-            <div className="grid gap-2"><Label>Grupo</Label><Select value={groupId} onValueChange={setGroupId}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{snapshot.groups.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div>
-            <div className="grid gap-2"><Label>Día</Label><Select value={day} onValueChange={(value) => setDay(value as DayOfWeek)}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{DAYS_OF_WEEK.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></div>
-            <div className="grid gap-2"><Label>Franja</Label><Select value={slotId} onValueChange={setSlotId}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{snapshot.timeSlots.map((item) => <SelectItem key={item.id} value={item.id}>{item.name} · {item.startTime}–{item.endTime}</SelectItem>)}</SelectContent></Select></div>
-          </div>
-          <DialogFooter><Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button><Button onClick={() => void save()}>Guardar clase</Button></DialogFooter>
+          <BaseClassForm value={editing} academicYears={snapshot.academicYears} groups={snapshot.groups} subjects={snapshot.subjects} institutions={snapshot.institutions} timeSlots={snapshot.timeSlots} onSubmit={save} onCancel={() => setFormOpen(false)} />
         </DialogContent>
       </Dialog>
 

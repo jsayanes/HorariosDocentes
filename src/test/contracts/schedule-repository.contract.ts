@@ -7,7 +7,7 @@ import type { WeekStart } from "@/domain/schedule/value-objects/week-start";
 
 export type ScheduleRepositoryContractOptions = {
   name: string;
-  createRepository: () => ScheduleRepository;
+  createRepository: () => ScheduleRepository | Promise<ScheduleRepository>;
   weekWithChanges: WeekStart;
 };
 
@@ -22,7 +22,7 @@ export function scheduleRepositoryContract({
 }: ScheduleRepositoryContractOptions): void {
   describe(`contrato ScheduleRepository: ${name}`, () => {
     it("aísla snapshots de las mutaciones del consumidor", async () => {
-      const repository = createRepository();
+      const repository = await createRepository();
       const first = await repository.getSnapshot();
       const originalName = first.locations[0].name;
       first.locations[0].name = "Mutado desde afuera";
@@ -30,7 +30,7 @@ export function scheduleRepositoryContract({
     });
 
     it("aplica semántica de upsert y delete por id", async () => {
-      const repository = createRepository();
+      const repository = await createRepository();
       const value = {
         id: brandId<LocationId>("contract-location"),
         name: "Contrato",
@@ -45,7 +45,7 @@ export function scheduleRepositoryContract({
     });
 
     it("filtra cambios por semana y restaura solo la seleccionada", async () => {
-      const repository = createRepository();
+      const repository = await createRepository();
       expect((await repository.listWeeklyChanges(weekWithChanges)).length).toBeGreaterThan(0);
       const baseBefore = await repository.listBaseClasses();
       await repository.deleteWeekChanges(weekWithChanges);
@@ -54,7 +54,7 @@ export function scheduleRepositoryContract({
     });
 
     it("reset reemplaza el estado usando una copia", async () => {
-      const repository = createRepository();
+      const repository = await createRepository();
       const snapshot = await repository.getSnapshot();
       snapshot.baseClasses = [];
       await repository.reset(snapshot);

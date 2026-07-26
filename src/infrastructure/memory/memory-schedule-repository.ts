@@ -12,6 +12,7 @@ import type {
   Location,
   LocationId,
   ScheduleSnapshot,
+  ScheduleGridSettings,
   StudentGroup,
   Subject,
   SubjectId,
@@ -41,6 +42,7 @@ function upsert<T extends { id: string }>(values: T[], value: T): T[] {
 
 export class MemoryScheduleRepository implements ScheduleRepository {
   private state: ScheduleSnapshot;
+  private gridSettings: ScheduleGridSettings = { activeDays: ["monday", "tuesday", "wednesday", "thursday", "friday"] };
   private readonly pendingFailures = new Set<MemoryRepositoryOperation>();
 
   constructor(initialState: ScheduleSnapshot) {
@@ -65,6 +67,9 @@ export class MemoryScheduleRepository implements ScheduleRepository {
     this.assertOperation("reset");
     this.state = clone(snapshot);
   }
+
+  async getScheduleGridSettings(): Promise<ScheduleGridSettings> { this.assertOperation("read"); return clone(this.gridSettings); }
+  async saveScheduleGridSettings(value: ScheduleGridSettings): Promise<void> { this.assertOperation("save"); this.gridSettings = clone(value); }
 
   async getSnapshot(): Promise<ScheduleSnapshot> {
     this.assertOperation("read");
