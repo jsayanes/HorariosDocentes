@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { buildEffectiveWeek } from "./effective-week";
 import {
+  getAccessibleClassPalette,
+  getContrastRatio,
   getReadableTextColor,
   isHexColor,
   normalizeColor,
@@ -100,6 +102,27 @@ describe("buildEffectiveWeek", () => {
       expect(result.value.classes.find((item) => item.baseClassId === "clase-02")?.textColor).toBe("#FFFFFF");
     }
   });
+
+  it("proyecta el intervalo exacto y conserva el fallback de la franja", () => {
+    const snapshot = createInitialScheduleSnapshot();
+    snapshot.weeklyChanges = [];
+    snapshot.baseClasses[0] = {
+      ...snapshot.baseClasses[0],
+      startTime: "07:25" as typeof snapshot.timeSlots[0]["startTime"],
+      endTime: "08:05" as typeof snapshot.timeSlots[0]["endTime"],
+    };
+    const result = buildEffectiveWeek(snapshot, DEMO_WEEK_START);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.classes.find((item) => item.baseClassId === "clase-01")).toMatchObject({
+      startTime: "07:25",
+      endTime: "08:05",
+    });
+    expect(result.value.classes.find((item) => item.baseClassId === "clase-02")).toMatchObject({
+      startTime: snapshot.timeSlots[1].startTime,
+      endTime: snapshot.timeSlots[1].endTime,
+    });
+  });
 });
 
 describe("colores de clase", () => {
@@ -123,4 +146,15 @@ describe("colores de clase", () => {
     expect(getReadableTextColor("#FFFFFF")).toBe("#16213D");
     expect(getReadableTextColor("invalid")).toBeDefined();
   });
+
+  it.each(["#FFFFFF", "#FFF200", "#FF6B6B", "#315BE8", "#050505"])(
+    "genera una superficie legible para el color %s",
+    (color) => {
+      const palette = getAccessibleClassPalette(color);
+
+      expect(palette.accent).toBe(color);
+      expect(getContrastRatio(palette.surface, palette.foreground)).toBeGreaterThanOrEqual(4.5);
+      expect(getContrastRatio(palette.accent, palette.accentText)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 });

@@ -102,4 +102,21 @@ describe("BaseClassForm", () => {
     render(<BaseClassForm {...props} groups={[group]} value={null} onSubmit={vi.fn().mockResolvedValue(false)} onCancel={vi.fn()} />);
     expect(screen.getByText("Color efectivo heredado de la materia")).toBeInTheDocument();
   });
+
+  it("permite ajustar inicio y finalización exactos después de elegir una franja", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    render(<BaseClassForm {...props} value={null} onSubmit={onSubmit} onCancel={vi.fn()} />);
+    await user.selectOptions(screen.getByLabelText("Franja horaria"), "franja-03");
+    expect(screen.getByLabelText("Hora de inicio")).toHaveValue("08:55");
+    expect(screen.getByLabelText("Hora de finalización")).toHaveValue("09:40");
+    await user.clear(screen.getByLabelText("Hora de inicio"));
+    await user.type(screen.getByLabelText("Hora de inicio"), "09:00");
+    await user.click(screen.getByRole("button", { name: "Guardar clase" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      timeSlotId: "franja-03",
+      startTime: "09:00",
+      endTime: "09:40",
+    })));
+  });
 });

@@ -6,10 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScheduleApplication } from "@/application/schedule";
 import { PrototypeDataProvider } from "@/presentation/providers/prototype-data-provider";
 import { createInitialScheduleSnapshot } from "@/test/fixtures/schedule-fixtures";
-import { createScheduleTestApplication } from "@/test/schedule-test-utils";
+import { alignWeeklyChangesWithCurrentWeek, createScheduleTestApplication } from "@/test/schedule-test-utils";
+import { createUnlockedScheduleTestComposition } from "@/test-utils/create-unlocked-schedule-test-composition";
 import { encodeScheduleDroppableId } from "./dnd/schedule-dnd-ids";
 
-const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication }));
+const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication, compositionFactory: undefined as ReturnType<typeof createUnlockedScheduleTestComposition>["compositionFactory"] | undefined }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("@/config/prototype-composition", () => ({ get scheduleApplication() { return runtime.application; } }));
@@ -74,7 +75,7 @@ describe("interacción táctil DnD", () => {
   });
 
   async function renderPlanner(kind: "base" | "extra" = "base") {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
     if (kind === "base") {
       snapshot.weeklyChanges = [];
       snapshot.baseClasses = snapshot.baseClasses.filter((item) => item.id === "clase-01");
@@ -84,7 +85,8 @@ describe("interacción táctil DnD", () => {
     }
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    const rendered = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    const rendered = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     return { ...harness, rendered };
   }

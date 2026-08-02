@@ -45,7 +45,17 @@ describe("ScheduleDatabase", () => {
       "weeklyChanges",
       "scheduleGridSettings",
       "scheduleBootstrap",
+      "localCredentials",
+      "localProtectionMetadata",
+      "encryptedScheduleRecords",
     ]);
+    expect(await db.localProtectionMetadata.get("local-protection")).toEqual({
+      id: "local-protection",
+      version: 1,
+      state: "unprotected",
+      encryptedSchemaVersion: null,
+      updatedAt: "1970-01-01T00:00:00.000Z",
+    });
   });
 
   it("guarda y recupera DTOs de clase, franja y las tres variantes semanales", async () => {

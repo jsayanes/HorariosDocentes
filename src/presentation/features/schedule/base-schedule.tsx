@@ -17,12 +17,15 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import type { BaseClass, EffectiveWeek } from "@/domain/schedule/types";
+import type { BaseClass, EffectiveWeek, ScheduleGridSettings } from "@/domain/schedule/types";
+import { shiftLocalTime } from "@/domain/schedule/time-utils";
 import type { DayOfWeek } from "@/domain/schedule/value-objects/day-of-week";
+import { parseLocalTime } from "@/domain/schedule/value-objects/local-time";
 import { PageHeader } from "@/presentation/components/layout/page-header";
 import { FeedbackState } from "@/presentation/components/states/feedback-state";
 import { ScheduleGrid } from "@/presentation/features/schedule/components/schedule-grid";
 import { BaseClassForm } from "@/presentation/features/schedule/components/base-class-form";
+import { WeekendVisibilityControl } from "@/presentation/features/schedule/components/weekend-visibility-control";
 import type { BaseClassFormValues } from "@/presentation/features/schedule/schedule-schemas";
 import { usePrototypeData } from "@/presentation/providers/prototype-data-provider";
 
@@ -31,8 +34,13 @@ export function BaseSchedule() {
   const [yearId, setYearId] = useState("");
   const [baseWeek, setBaseWeek] = useState<EffectiveWeek | null>(null);
   const [editing, setEditing] = useState<BaseClass | null>(null);
+  const [duplicateSource, setDuplicateSource] = useState<BaseClass | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<BaseClass | null>(null);
+  const [gridSettings, setGridSettings] = useState<ScheduleGridSettings>({
+    activeDays: ["monday", "tuesday", "wednesday", "thursday", "friday"],
+  });
+  const [savingVisibleDays, setSavingVisibleDays] = useState(false);
 
   const selectedYearId = yearId || snapshot?.academicYears.find((item) => item.active)?.id || snapshot?.academicYears[0]?.id || "";
   useEffect(() => {
@@ -48,8 +56,63 @@ export function BaseSchedule() {
     };
   }, [selectedYearId, snapshot]);
 
+  useEffect(() => {
+    let active = true;
+    void scheduleApplication.getScheduleGridSettings().then((result) => {
+      if (active && result.ok) setGridSettings(result.value);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function setWeekendDayVisible(day: DayOfWeek, visible: boolean) {
+    const previousSettings = gridSettings;
+    const activeDays: ScheduleGridSettings["activeDays"] = visible
+      ? gridSettings.activeDays.includes(day)
+        ? gridSettings.activeDays
+        : [...gridSettings.activeDays, day]
+      : gridSettings.activeDays.filter((value) => value !== day);
+    setGridSettings({ activeDays });
+    setSavingVisibleDays(true);
+    try {
+      const result = await scheduleApplication.saveScheduleGridSettings({ activeDays });
+      if (!result.ok) {
+        setGridSettings(previousSettings);
+        toast.error(result.error.message);
+        return;
+      }
+      setGridSettings(result.value);
+      const label = day === "saturday" ? "Sábado" : "Domingo";
+      toast.success(`${label} ${visible ? "visible" : "oculto"} en el horario base.`);
+    } finally {
+      setSavingVisibleDays(false);
+    }
+  }
+
+  async function hideWeekend() {
+    const previousSettings = gridSettings;
+    const activeDays = gridSettings.activeDays.filter(
+      (day) => day !== "saturday" && day !== "sunday",
+    );
+    setGridSettings({ activeDays });
+    setSavingVisibleDays(true);
+    try {
+      const result = await scheduleApplication.saveScheduleGridSettings({ activeDays });
+      if (!result.ok) {
+        setGridSettings(previousSettings);
+        return void toast.error(result.error.message);
+      }
+      setGridSettings(result.value);
+      toast.success("Sábado y domingo ocultos del horario base.");
+    } finally {
+      setSavingVisibleDays(false);
+    }
+  }
+
   function openForm(value?: BaseClass) {
     setEditing(value ?? null);
+    setDuplicateSource(null);
     setFormOpen(true);
   }
 
@@ -60,6 +123,12 @@ export function BaseSchedule() {
     const institution = snapshot.institutions.find((item) => item.id === group?.institutionId);
     if (!group || !subject || !institution) { toast.error("El grupo debe tener materia e institución."); return false; }
     const now = scheduleApplication.nowIso();
+    const startTime = parseLocalTime(data.startTime);
+    const endTime = parseLocalTime(data.endTime);
+    if (!startTime.ok || !endTime.ok) {
+      toast.error("Ingresá un horario válido.");
+      return false;
+    }
     const value: BaseClass = {
       id: editing?.id ?? scheduleApplication.generateId<BaseClass["id"]>(),
       academicYearId: data.academicYearId as BaseClass["academicYearId"],
@@ -68,6 +137,8 @@ export function BaseSchedule() {
       institutionId: institution.id,
       dayOfWeek: data.dayOfWeek as DayOfWeek,
       timeSlotId: data.timeSlotId as BaseClass["timeSlotId"],
+      startTime: startTime.value,
+      endTime: endTime.value,
       color: data.color || undefined,
       notes: data.notes || undefined,
       createdAt: editing?.createdAt ?? now,
@@ -77,8 +148,47 @@ export function BaseSchedule() {
     if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
     await refresh();
     setFormOpen(false);
+    setDuplicateSource(null);
     toast.success("Clase base guardada.");
     return true;
+  }
+
+  function duplicate(value: EffectiveWeek["classes"][number]) {
+    const base = snapshot?.baseClasses.find((item) => item.id === value.baseClassId);
+    if (!base) return;
+    setEditing(null);
+    setDuplicateSource({
+      ...base,
+      startTime: value.startTime,
+      endTime: value.endTime,
+    });
+    setFormOpen(true);
+  }
+
+  async function resize(
+    value: EffectiveWeek["classes"][number],
+    edge: "start" | "end",
+    deltaMinutes: number,
+  ) {
+    const base = snapshot?.baseClasses.find((item) => item.id === value.baseClassId);
+    if (!base) return;
+    const nextStart = edge === "start" ? shiftLocalTime(value.startTime, deltaMinutes) : value.startTime;
+    const nextEnd = edge === "end" ? shiftLocalTime(value.endTime, deltaMinutes) : value.endTime;
+    if (!nextStart || !nextEnd) {
+      toast.error("El horario debe permanecer dentro del mismo día.");
+      return;
+    }
+    const result = await scheduleApplication.saveBaseClass({
+      ...base,
+      startTime: nextStart,
+      endTime: nextEnd,
+    });
+    if (!result.ok) {
+      toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede redimensionar: el horario se superpone con otra clase." : result.error.message);
+      return;
+    }
+    await refresh();
+    toast.success(`Duración actualizada: ${nextStart}–${nextEnd}.`);
   }
 
   async function remove() {
@@ -101,6 +211,12 @@ export function BaseSchedule() {
         <Select value={String(selectedYearId)} onValueChange={setYearId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{snapshot.academicYears.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select>
         <p className="text-sm text-muted-foreground">{baseWeek.classes.length} clases habituales</p>
       </div>
+      <WeekendVisibilityControl
+        activeDays={gridSettings.activeDays}
+        disabled={savingVisibleDays}
+        onToggle={(day, visible) => void setWeekendDayVisible(day, visible)}
+        onReset={() => void hideWeekend()}
+      />
       {baseWeek.classes.length === 0 ? (
         <p role="status" className="rounded-xl border border-dashed bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
           Todavía no hay clases en el horario base. Agregá la primera clase para empezar.
@@ -109,10 +225,14 @@ export function BaseSchedule() {
       <ScheduleGrid
         classes={baseWeek.classes}
         timeSlots={snapshot.timeSlots}
+        hideUnusedTimeSlots
+        activeDays={gridSettings.activeDays}
         onEdit={(value) => {
           const base = snapshot.baseClasses.find((item) => item.id === value.baseClassId);
           if (base) openForm(base);
         }}
+        onDuplicate={duplicate}
+        onResize={(value, edge, deltaMinutes) => void resize(value, edge, deltaMinutes)}
         onCancel={(value) => {
           const base = snapshot.baseClasses.find((item) => item.id === value.baseClassId);
           if (base) setDeleteTarget(base);
@@ -121,14 +241,14 @@ export function BaseSchedule() {
       />
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader><DialogTitle>{editing ? "Editar clase base" : "Agregar clase base"}</DialogTitle><DialogDescription>La validación impide solapamientos reales del mismo día y permite horarios consecutivos.</DialogDescription></DialogHeader>
-          <BaseClassForm value={editing} academicYears={snapshot.academicYears} groups={snapshot.groups} subjects={snapshot.subjects} institutions={snapshot.institutions} timeSlots={snapshot.timeSlots} onSubmit={save} onCancel={() => setFormOpen(false)} />
+        <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader><DialogTitle>{editing ? "Editar clase base" : duplicateSource ? "Duplicar clase base" : "Agregar clase base"}</DialogTitle><DialogDescription>{duplicateSource ? "Elegí otro día u horario libre antes de guardar la copia." : "La validación impide solapamientos reales del mismo día y permite horarios consecutivos."}</DialogDescription></DialogHeader>
+          <BaseClassForm value={editing ?? duplicateSource} academicYears={snapshot.academicYears} groups={snapshot.groups} subjects={snapshot.subjects} institutions={snapshot.institutions} timeSlots={snapshot.timeSlots} onSubmit={save} onCancel={() => { setFormOpen(false); setDuplicateSource(null); }} />
         </DialogContent>
       </Dialog>
 
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>¿Eliminar clase base?</AlertDialogTitle><AlertDialogDescription>Se quitará de todas las semanas que dependan de este horario.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => void remove()}>Eliminar</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>¿Eliminar clase base?</AlertDialogTitle><AlertDialogDescription>También se eliminarán los cambios semanales asociados a esta clase. No se modificarán otras clases ni catálogos.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => void remove()}>Eliminar</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>
     </div>
   );

@@ -18,7 +18,15 @@ Este documento contiene el plan general aprobado para construir Planificador Doc
 | 8 — dnd-kit y guardado automático | Completada y verificada con excepción documentada de dependencias de desarrollo |
 | 9 — Gestión completa de cambios semanales | Completada y verificada con excepción documentada de dependencias de desarrollo |
 | 10 — Persistencia local con Dexie | Completada y verificada |
-| 11 en adelante | Pendientes de autorización |
+| 11 — Contraseña y cifrado local | Completada y verificada |
+| 12 — Supabase Auth, Postgres y RLS | Completada y verificada |
+| 13 — CloudScheduleRepository y modo de persistencia | Completada y verificada |
+| 14 — Vitest y React Testing Library | Completada y verificada |
+| 15 — Playwright desktop, Android e iOS | Completada y verificada |
+| 16 — Accesibilidad, usabilidad y rendimiento | Completada y verificada |
+| 17 — CI, documentación y preparación de producción | Completada y verificada |
+| 18 — Despliegue principal y alternativas gratuitas | Preparada; bloqueada por infraestructura externa |
+| 19 en adelante | Pendientes de autorización |
 
 ## Decisiones generales
 
@@ -855,6 +863,8 @@ Persistir datos locales en IndexedDB.
 
 ## Fase 11 — Contraseña y cifrado local
 
+**Estado: completada y verificada (2026-07-25).**
+
 **Objetivo**
 
 Proteger datos locales en reposo.
@@ -895,7 +905,28 @@ Proteger datos locales en reposo.
 - Calibrar PBKDF2 en escritorio y móviles.
 - Informar que una contraseña perdida no puede recuperarse.
 
+**Cierre verificado**
+
+- Web Crypto deriva la clave con PBKDF2/SHA-256, salt aleatorio y 210.000
+  iteraciones; la calibración para equipos lentos o móviles continúa como
+  riesgo documentado.
+- Los DTOs se cifran con AES-GCM de 256 bits, IV aleatorio y `additionalData`
+  canónico por scope, tipo, id y versión. El esquema Dexie v5 conserva sólo
+  envelopes, credencial/verifier y metadata técnica; la transición elimina las
+  tablas funcionales en claro.
+- La contraseña no se persiste, `CryptoKey` vive sólo en memoria y la interfaz
+  vuelve al bloqueo al recargar o bloquear la sesión. Una contraseña perdida es
+  irrecuperable.
+- Validación final: lint, typecheck, 330/330 pruebas, cobertura global
+  (statements 93,85%; branches 85,61%; functions 96,58%; lines 98,48%), build
+  y `git diff --check` aprobados. `npm audit --omit=dev` informa 0
+  vulnerabilidades runtime; las 9 vulnerabilidades high de `npm audit` son
+  transitivas de herramientas de desarrollo ESLint/minimatch y su corrección
+  propuesta requiere `--force` con actualización mayor.
+
 ## Fase 12 — Supabase Auth, Postgres y RLS
+
+**Estado: completada y verificada (2026-07-26).**
 
 **Objetivo**
 
@@ -942,6 +973,26 @@ Crear un backend nube seguro y reproducible.
 
 - Proyectos gratuitos pueden pausarse por inactividad.
 
+**Cierre verificado**
+
+- Supabase local se ejecuta mediante Rancher Desktop y `npx supabase`; las
+  migraciones y el seed se aplicaron desde cero dos veces consecutivas.
+- Las nueve tablas de datos tienen RLS y políticas separadas de lectura,
+  inserción, actualización y borrado para `authenticated`, basadas en
+  `auth.uid()`; las claves foráneas compuestas bloquean referencias cruzadas.
+- pgTAP verificó el contexto `authenticated` de los usuarios A y B, CRUD
+  propio, invisibilidad cruzada, cambios `move`, `cancellation` y `extra`,
+  settings y restauración semanal sin modificar clases base.
+- Auth cloud usa cliente de navegador perezoso con clave anónima pública,
+  errores seguros, limpieza de suscripción y sin exponer tokens ni service
+  role. Su formulario no se conecta todavía a una ruta productiva: esa
+  integración pertenece a Fase 13.
+- Validación: 351/351 pruebas en 45 archivos; cobertura global 94,05%
+  statements, 85,68% branches, 96,62% functions y 98,29% lines; lint,
+  typecheck, build y `git diff --check` aprobados. `npm audit --omit=dev`
+  informa cero vulnerabilidades runtime; `npm audit` conserva nueve altas en
+  herramientas de desarrollo ESLint/minimatch cuya corrección exige `--force`.
+
 ## Fase 13 — CloudScheduleRepository y modo de persistencia
 
 **Objetivo**
@@ -981,6 +1032,27 @@ Intercambiar persistencia sin duplicar lógica.
 **Riesgos o decisiones pendientes**
 
 - Cambiar de modo no migra datos; debe explicarse al usuario.
+
+**Cierre verificado**
+
+- `CloudScheduleRepository` implementa las lecturas, escrituras, búsquedas,
+  eliminaciones, settings, catálogos, clases base y cambios semanales mediante
+  los mapeadores Supabase existentes.
+- La composición selecciona local o cloud en una única frontera de
+  infraestructura; la presentación y los casos de uso reciben únicamente el
+  contrato `ScheduleRepository`.
+- `getSnapshot` espera todas las lecturas y rechaza el resultado completo si
+  falla una consulta. No se presenta como snapshot transaccional PostgreSQL.
+- `saveWeeklyChange`, `deleteWeekChanges` y `reset` usan RPCs atómicas. El
+  restablecimiento cloud toma el usuario exclusivamente desde `auth.uid()`, no
+  acepta propiedad desde el navegador y revierte por completo ante una
+  referencia inválida.
+- Las pruebas del adaptador, mapeadores, factory y pgTAP verifican usuario
+  autenticado, filtros por usuario, normalización de errores, reset atómico,
+  aislamiento entre A y B y selección sin abrir el repository local durante el
+  modo cloud.
+- Cambiar de modo no migra datos ni mezcla bases; esta limitación queda
+  comunicada en la interfaz y en el README.
 
 ## Fase 14 — Vitest y React Testing Library
 
@@ -1027,6 +1099,26 @@ npm run test:coverage
 
 - Probar resultados de dnd-kit, no detalles internos.
 
+**Cierre verificado**
+
+- La suite Vitest incluye dominio, aplicación, formularios, componentes,
+  repositories local/cloud y composición.
+- La cobertura global mantiene los umbrales de statements 90%, branches 85%,
+  functions 90% y lines 90%; los archivos deliberadamente excluidos están
+  declarados en `vitest.config.ts`.
+- Las pruebas son deterministas y no dependen de datos persistidos del usuario.
+- Playwright queda como la capa siguiente para comprobar flujos completos en
+  desktop y dispositivos emulados; no se confunde con cobertura de componentes.
+- Verificación final: `npm run test:run` aprobó 54 archivos y 436 pruebas;
+  `npm run test:coverage` obtuvo 94.60% statements, 85.82% branches, 97.62%
+  functions y 97.77% lines, sin modificar umbrales ni exclusiones.
+- `npm run typecheck`, `npm run lint`, `npm run build` y `git diff --check`
+  aprobaron al cierre de la fase.
+- El setup de Vitest aporta un `localStorage` aislado en memoria para los
+  workers de prueba. Evita que `@supabase/auth-js` active el almacenamiento
+  experimental de Node, mantiene cada test independiente y elimina la
+  advertencia `--localstorage-file` sin afectar la ejecución de producción.
+
 ## Fase 15 — Playwright desktop, Android e iOS
 
 **Objetivo**
@@ -1070,6 +1162,20 @@ npm run test:e2e
 
 - La emulación no reemplaza una revisión final en dispositivos reales.
 
+**Cierre verificado**
+
+- Playwright ejecuta los flujos locales y cloud en Chromium, Firefox, WebKit,
+  Pixel 5 e iPhone 13.
+- La suite usa un único worker porque los casos cloud validan los mismos dos
+  usuarios de Supabase local; cada prueba conserva su propio contexto de
+  navegador y no existe competición por una sesión compartida.
+- Los flujos cubren alta, edición y eliminación de horario base y catálogos,
+  movimiento válido por DnD de teclado, bloqueo por solapamiento, creación,
+  edición y eliminación de extraordinarias, cancelación y reversión,
+  restauración semanal y aislamiento cloud entre usuarios.
+- Verificación final: `npm run test:e2e` aprobó 55 pruebas en los cinco
+  perfiles, con trace, captura y video disponibles ante fallos.
+
 ## Fase 16 — Accesibilidad, usabilidad y rendimiento
 
 **Objetivo**
@@ -1111,6 +1217,21 @@ Endurecer la experiencia antes de desplegar.
 **Riesgos o decisiones pendientes**
 
 - La grilla semanal requiere scroll horizontal controlado en móvil.
+
+**Cierre verificado**
+
+- Se corrigió el contraste del estado hover primario y axe no detecta
+  violaciones graves ni críticas WCAG A/AA en el selector de persistencia ni
+  en el planificador protegido.
+- Los diálogos controlados devuelven el foco al disparador correspondiente.
+- La auditoría E2E valida etiquetas de tarjeta, región de anuncios DnD,
+  contenido que no depende solo del color, zoom al 200 %, desplazamiento
+  horizontal y controles de tarjeta de al menos 32 px.
+- `npm run test:lighthouse` aprobó sobre la compilación de producción: mobile
+  performance 89/100 y accessibility 100/100, ambos por encima de los
+  objetivos 85 y 95.
+- `npm run test:e2e` aprobó 70 pruebas en Chromium, Firefox, WebKit, Pixel 5
+  e iPhone 13; trace, captura y video se conservan ante fallos.
 
 ## Fase 17 — CI, documentación y preparación de producción
 
@@ -1155,6 +1276,24 @@ Crear artefacto desplegable y documentación técnica y de usuario.
 **Riesgos o decisiones pendientes**
 
 - Definir proveedor Git y secretos de CI.
+
+**Cierre verificado**
+
+- `next.config.ts` genera el artefacto `standalone` sin alterar los orígenes
+  LAN de desarrollo. El build contiene `server.js`; la guía cubre la copia de
+  `public` y `.next/static`, así como el arranque con Node o PM2.
+- `.github/workflows/ci.yml` instala Node 24 desde `.nvmrc`, ejecuta `npm ci`,
+  levanta y reinicia Supabase local para los flujos cloud, instala navegadores
+  y aplica lint, typecheck, Vitest, Playwright, build y auditoría runtime.
+- README y las guías de arquitectura, seguridad, despliegue y usuario explican
+  la separación local/cloud, cifrado, RLS, variables públicas, catálogos,
+  horario base, cambios semanales, restauración, actualización y diagnóstico.
+- Validación local: `npm ci`, lint, typecheck, 54 archivos/436 pruebas Vitest,
+  70 pruebas Playwright en Chromium, Firefox, WebKit, Pixel 5 e iPhone 13,
+  build y `npm audit --omit=dev` aprobaron; `git diff --check` no reportó
+  errores. El entorno de automatización negó abrir un socket de prueba para el
+  servidor standalone con `EACCES`; el artefacto y el comando reproducible se
+  verificaron hasta esa restricción del sandbox.
 
 ## Fase 18 — Despliegue principal y alternativas gratuitas
 

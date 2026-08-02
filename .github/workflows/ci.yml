@@ -1,0 +1,64 @@
+name: Calidad
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validar aplicacion
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Obtener el codigo
+        uses: actions/checkout@v6
+
+      - name: Instalar Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependencias exactas
+        run: npm ci
+
+      - name: Iniciar Supabase local
+        run: npx supabase start
+
+      - name: Cargar esquema y datos de prueba
+        run: npx supabase db reset
+
+      - name: Exponer las variables publicas de Supabase para E2E
+        shell: bash
+        run: |
+          echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(npx supabase status -o env | sed -n 's/^ANON_KEY=//p')" >> "$GITHUB_ENV"
+
+      - name: Instalar navegadores Playwright
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Pruebas unitarias y de componentes
+        run: npm run test:run
+
+      - name: Pruebas de extremo a extremo
+        run: npm run test:e2e
+
+      - name: Build standalone
+        run: npm run build
+
+      - name: Auditoria de dependencias runtime
+        run: npm audit --omit=dev
+
+      - name: Detener Supabase local
+        if: always()
+        run: npx supabase stop

@@ -82,6 +82,8 @@ export type BaseClass = {
   institutionId: InstitutionId;
   dayOfWeek: DayOfWeek;
   timeSlotId: TimeSlotId;
+  startTime?: LocalTime;
+  endTime?: LocalTime;
   color?: string;
   notes?: string;
   createdAt: string;
@@ -95,6 +97,8 @@ export type WeeklyMove = {
   baseClassId: BaseClassId;
   targetDayOfWeek: DayOfWeek;
   targetTimeSlotId: TimeSlotId;
+  targetStartTime?: LocalTime;
+  targetEndTime?: LocalTime;
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -120,6 +124,8 @@ export type WeeklyExtraClass = {
   institutionId: InstitutionId;
   dayOfWeek: DayOfWeek;
   timeSlotId: TimeSlotId;
+  startTime?: LocalTime;
+  endTime?: LocalTime;
   color?: string;
   notes?: string;
   createdAt: string;
@@ -152,6 +158,8 @@ export type EffectiveClass = {
   location: Location;
   dayOfWeek: DayOfWeek;
   timeSlot: TimeSlot;
+  startTime: LocalTime;
+  endTime: LocalTime;
   color: string;
   textColor: string;
   notes?: string;

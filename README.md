@@ -1,8 +1,8 @@
 # Planificador Docente
 
 Aplicación web para organizar el horario base y los cambios de una semana
-docente. Incluye un prototipo navegable respaldado por el dominio definitivo,
-casos de uso y un Repository en memoria, todavía sin persistencia real.
+docente. Usa el mismo dominio y casos de uso con persistencia local cifrada
+(Dexie + Web Crypto) o cloud (Supabase + RLS), según el modo elegido al iniciar.
 
 ## Stack actual
 
@@ -12,6 +12,9 @@ casos de uso y un Repository en memoria, todavía sin persistencia real.
 - shadcn/ui sobre Radix UI.
 - Lucide React.
 - Vitest 4 y cobertura V8 para dominio, aplicación y contrato Repository.
+- Dexie e IndexedDB para almacenamiento local cifrado.
+- Supabase Auth y Postgres con RLS para almacenamiento cloud.
+- Playwright, axe y Lighthouse CI para flujos, accesibilidad y rendimiento.
 
 ## Requisitos
 
@@ -21,7 +24,7 @@ casos de uso y un Repository en memoria, todavía sin persistencia real.
 ## Primer inicio
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -36,6 +39,8 @@ npm run typecheck
 npm run test
 npm run test:run
 npm run test:coverage
+npm run test:e2e
+npm run test:lighthouse
 npm run build
 npm run start
 ```
@@ -50,7 +55,7 @@ src/
 ├── design-system/    Tema y contratos visuales
 ├── application/      Casos de uso y fachada de composición
 ├── domain/           Entidades, value objects, reglas y puertos
-├── infrastructure/   Repository en memoria
+├── infrastructure/   Repositories en memoria, local cifrado y cloud
 ├── config/           Rutas, flags y configuración
 ├── shared/           Infraestructura transversal
 ├── hooks/
@@ -73,11 +78,14 @@ Las responsabilidades y reglas de dependencia están en
 - [`docs/ui.md`](docs/ui.md): patrones de interfaz y estados.
 - [`docs/domain.md`](docs/domain.md): modelo, semana efectiva y errores.
 - [`docs/testing.md`](docs/testing.md): estrategia y contrato Repository.
+- [`docs/supabase-local.md`](docs/supabase-local.md): Supabase local con Rancher Desktop.
+- [`docs/security.md`](docs/security.md): cifrado local, RLS y manejo seguro de variables.
+- [`docs/user-guide.md`](docs/user-guide.md): uso de catálogos, horario base y planificador.
+- [`docs/deployment.md`](docs/deployment.md): artefacto standalone, CI y operación preparada.
 
 ## Estado funcional
 
-Las fases 4 y 5 mantienen activas las flags `prototype`, `mockRepository` y
-`weeklyOverrides`. Están disponibles:
+Están disponibles:
 
 - dashboard alimentado desde la capa de aplicación;
 - grilla semanal de lunes a domingo y horario base;
@@ -89,13 +97,44 @@ Las fases 4 y 5 mantienen activas las flags `prototype`, `mockRepository` y
 - validación definitiva por intervalos semiabiertos;
 - errores de dominio tipados y resultados discriminados;
 - semana efectiva pura con trazabilidad de origen;
-- 68 pruebas unitarias/contractuales con umbrales de cobertura.
+- persistencia local cifrada con desbloqueo por contraseña;
+- selector inicial de almacenamiento local o cloud;
+- autenticación cloud mediante Supabase Auth;
+- 54 archivos de pruebas unitarias y de componentes y 70 pruebas E2E en cinco perfiles;
 - formularios de catálogo con React Hook Form y Zod, búsqueda, filtros,
   confirmación de eliminación y colores opcionales/heredados.
 
-Los datos se reinician al recargar la aplicación. No se usa `localStorage`,
-IndexedDB, Dexie, Supabase, autenticación ni cifrado. El arrastre con dnd-kit
-pertenece a una fase posterior.
+En modo local, los datos permanecen en IndexedDB cifrada y requieren la
+contraseña local después de bloquear o recargar. Una contraseña perdida no
+puede recuperarse. En modo cloud, los datos requieren una sesión Supabase y
+quedan aislados por RLS; cambiar de modo no copia ni mezcla datos.
+
+Para habilitar cloud se deben configurar `NEXT_PUBLIC_SUPABASE_URL` y
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`. El desarrollo local de Supabase se documenta
+en `docs/supabase-local.md`.
+
+La cobertura global mantiene los umbrales configurados en `vitest.config.ts`.
+Algunos componentes de composición y presentación quedan fuera de la
+instrumentación global por decisión explícita; los flujos completos se
+verifican mediante Playwright.
 
 La máquina de desarrollo puede mostrar `EBADENGINE` si ejecuta Node 25. El
 proyecto conserva deliberadamente Node.js 24 LTS en `.nvmrc` y `engines`.
+
+## Validación y producción
+
+La puerta de calidad local es:
+
+```bash
+npm run lint
+npm run typecheck
+npm run test:run
+npm run test:e2e
+npm run build
+```
+
+El workflow de GitHub Actions ejecuta el mismo flujo desde un checkout limpio,
+incluyendo Supabase local para E2E cloud. `next.config.ts` genera un artefacto
+standalone; los pasos para iniciarlo con PM2 detrás de un proxy están en
+[`docs/deployment.md`](docs/deployment.md). No se deben versionar secretos ni
+usar la clave de servicio de Supabase en el navegador.

@@ -72,6 +72,8 @@ async function validateMove(
     baseClassId: value.baseClassId,
     dayOfWeek: value.targetDayOfWeek,
     timeSlot: targetTimeSlot,
+    startTime: value.targetStartTime,
+    endTime: value.targetEndTime,
   });
   if (!conflict.ok) return conflict;
   return conflict.value
@@ -98,6 +100,8 @@ async function validateExtra(
     id: brandId<EffectiveClassId>(value.id),
     dayOfWeek: value.dayOfWeek,
     timeSlot,
+    startTime: value.startTime,
+    endTime: value.endTime,
   });
   if (!conflict.ok) return conflict;
   return conflict.value

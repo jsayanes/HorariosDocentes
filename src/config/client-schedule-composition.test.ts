@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 describe("createClientScheduleComposition", () => {
-  it("crea Dexie una única vez, siembra una base vacía y conserva los cambios", async () => {
+  it("crea una composición única y siembra sólo después de proteger la base", async () => {
     vi.stubGlobal("window", { location: { search: "" } });
     const databaseName = "client-schedule-composition";
     const seed = createInitialScheduleSnapshot();
@@ -28,17 +28,19 @@ describe("createClientScheduleComposition", () => {
     const second = await createClientScheduleComposition({ databaseName, seed });
 
     expect(second).toBe(first);
-    expect(await first.repository.getSnapshot()).toMatchObject({
+    await first.session.createProtection("contraseña de prueba", "contraseña de prueba");
+    const repository = await first.activate();
+    expect(await repository.getSnapshot()).toMatchObject({
       baseClasses: expect.arrayContaining(seed.baseClasses),
       weeklyChanges: expect.arrayContaining(seed.weeklyChanges),
     });
 
-    await first.repository.deleteWeekChanges(seed.weeklyChanges[0].weekStart);
+    await repository.deleteWeekChanges(seed.weeklyChanges[0].weekStart);
     first.database.close();
     const reopened = new ScheduleDatabase(databaseName);
     databases.add(reopened);
-    const snapshot = await reopened.weeklyChanges.toArray();
+    const snapshot = await reopened.encryptedScheduleRecords.toArray();
 
-    expect(snapshot).toEqual([]);
+    expect(snapshot.some((value) => value.recordType === "weekly-change")).toBe(false);
   });
 });

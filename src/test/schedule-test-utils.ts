@@ -5,6 +5,7 @@ import { MemoryClock } from "@/infrastructure/memory/memory-clock";
 import { MemoryIdGenerator } from "@/infrastructure/memory/memory-id-generator";
 import { MemoryScheduleRepository } from "@/infrastructure/memory/memory-schedule-repository";
 import type { ScheduleRepository } from "@/domain/schedule/repository";
+import { getWeekStart } from "@/domain/schedule/dates";
 import { createInitialScheduleSnapshot } from "@/test/fixtures/schedule-fixtures";
 
 export function createScheduleTestApplication(
@@ -38,4 +39,13 @@ export function createScheduleTestApplication(
     } },
   });
   return { application, repository, clock };
+}
+
+/** Alinea cambios semanales de fixtures con la semana visual del navegador. */
+export function alignWeeklyChangesWithCurrentWeek(snapshot: ScheduleSnapshot): ScheduleSnapshot {
+  const weekStart = getWeekStart(new Date());
+  return {
+    ...snapshot,
+    weeklyChanges: snapshot.weeklyChanges.map((change) => ({ ...change, weekStart })),
+  };
 }

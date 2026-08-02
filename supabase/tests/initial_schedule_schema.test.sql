@@ -1,0 +1,15 @@
+begin;
+select plan(11);
+select has_table('public','academic_years','academic years exists');
+select has_table('public','weekly_changes','weekly changes exists');
+select has_table('public','schedule_grid_settings','settings exists');
+select policies_are('public','weekly_changes',array['weekly_changes_delete_own','weekly_changes_insert_own','weekly_changes_select_own','weekly_changes_update_own'],'weekly changes has separate RLS policies');
+select ok((select relrowsecurity from pg_class where oid = 'public.base_classes'::regclass),'base classes RLS active');
+select throws_ok($$insert into public.weekly_changes(id,user_id,change_type,week_start,base_class_id) values ('bad','00000000-0000-0000-0000-0000000000a1','move','2026-07-21','base-a')$$,'23514',null,'move incomplete and non-monday rejected');
+select lives_ok($$insert into public.weekly_changes(id,user_id,change_type,week_start,base_class_id,day_of_week,time_slot_id) values ('move-valid','00000000-0000-0000-0000-0000000000a1','move','2026-07-27','base-a','wednesday','slot-a')$$,'valid move accepted');
+select lives_ok($$insert into public.weekly_changes(id,user_id,change_type,week_start,base_class_id) values ('cancel-valid','00000000-0000-0000-0000-0000000000a1','cancellation','2026-08-03','base-a')$$,'valid cancellation accepted');
+select lives_ok($$insert into public.weekly_changes(id,user_id,change_type,week_start,academic_year_id,group_id,subject_id,institution_id,day_of_week,time_slot_id) values ('extra-valid','00000000-0000-0000-0000-0000000000a1','extra','2026-07-20','year-a','group-a','subject-a','institution-a','thursday','slot-a')$$,'valid extra accepted');
+select throws_ok($$insert into public.base_classes(id,user_id,academic_year_id,group_id,subject_id,institution_id,time_slot_id,day_of_week) values ('cross','00000000-0000-0000-0000-0000000000a1','year-a','group-b','subject-a','institution-a','slot-a','monday')$$,'23503',null,'cross-user references rejected');
+select throws_ok($$select public.restore_week('2026-07-20'::date)$$,null,'authentication required','anonymous restore rejected by auth context');
+select * from finish();
+rollback;

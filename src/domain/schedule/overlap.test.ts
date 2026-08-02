@@ -58,4 +58,16 @@ describe("findScheduleOverlap", () => {
     expect(findScheduleOverlap([], { dayOfWeek: "monday", timeSlot: snapshot.timeSlots[0] }))
       .toEqual({ ok: true, value: null });
   });
+
+  it("valida intervalos exactos aunque difieran cinco minutos de la franja", () => {
+    const { snapshot, classes } = effectiveClasses();
+    const result = findScheduleOverlap(classes, {
+      dayOfWeek: "monday",
+      timeSlot: snapshot.timeSlots[0],
+      startTime: "08:05" as typeof classes[number]["startTime"],
+      endTime: "08:15" as typeof classes[number]["endTime"],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value?.conflictingClassId).toBe("clase-02");
+  });
 });

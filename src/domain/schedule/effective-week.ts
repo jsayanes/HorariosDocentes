@@ -35,6 +35,8 @@ function projectBaseClass(
     origin?: EffectiveClass["origin"];
     dayOfWeek?: DayOfWeek;
     timeSlotId?: BaseClass["timeSlotId"];
+    startTime?: BaseClass["startTime"];
+    endTime?: BaseClass["endTime"];
     notes?: string;
   },
 ): Result<EffectiveClass, DomainError> {
@@ -87,6 +89,8 @@ function projectBaseClass(
     location: location.value,
     dayOfWeek: options?.dayOfWeek ?? baseClass.dayOfWeek,
     timeSlot: timeSlot.value,
+    startTime: options?.startTime ?? baseClass.startTime ?? timeSlot.value.startTime,
+    endTime: options?.endTime ?? baseClass.endTime ?? timeSlot.value.endTime,
     color,
     textColor: getReadableTextColor(color),
     notes: options?.notes ?? baseClass.notes,
@@ -134,6 +138,8 @@ function projectExtraClass(
     location: location.value,
     dayOfWeek: change.dayOfWeek,
     timeSlot: timeSlot.value,
+    startTime: change.startTime ?? timeSlot.value.startTime,
+    endTime: change.endTime ?? timeSlot.value.endTime,
     color,
     textColor: getReadableTextColor(color),
     notes: change.notes,
@@ -222,6 +228,10 @@ export function buildEffectiveWeek(
         change?.type === "move" ? change.targetDayOfWeek : undefined,
       timeSlotId:
         change?.type === "move" ? change.targetTimeSlotId : undefined,
+      startTime:
+        change?.type === "move" ? change.targetStartTime : undefined,
+      endTime:
+        change?.type === "move" ? change.targetEndTime : undefined,
       notes: change?.notes,
     });
     if (!projected.ok) return projected;

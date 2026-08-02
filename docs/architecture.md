@@ -38,7 +38,7 @@ app/presentation → application → domain
 - `presentation` invoca casos de uso; no consulta persistencia directamente.
 - `app` se limita a rutas, metadata, layouts y composición.
 
-## Implementación actual — Fase 5
+## Implementación actual
 
 - `domain/shared` contiene `Result`, errores tipados, `Clock`, `IdGenerator` e
   IDs nominales.
@@ -51,9 +51,11 @@ app/presentation → application → domain
   movimientos, cancelaciones, extras, edición, eliminación y restauración.
 - `application/schedule/schedule-application.ts` es una fachada delgada para
   la presentación; no contiene reglas de negocio.
-- `infrastructure/memory` implementa el contrato con estado clonado,
-  aislamiento, reset, fallos simulados y restauración atómica.
-- `config/prototype-composition.ts` inyecta Repository, reloj y generadores.
+- `infrastructure/memory`, `infrastructure/persistence/local` e
+  `infrastructure/supabase` implementan el mismo contrato para pruebas,
+  almacenamiento local cifrado y nube con RLS, respectivamente.
+- `config/client-schedule-composition.ts` compone el repository activo,
+  reloj, generadores y sesión de cliente sin filtrarlos a la interfaz.
 - `presentation/features` agrupa dashboard, catálogos y planificación.
 - `presentation/features/catalogs` contiene schemas de entrada, el CRUD
   compartido y un selector de color reutilizable; la presentación continúa
@@ -61,13 +63,17 @@ app/presentation → application → domain
 - `test/fixtures` contiene datos realistas, pero la presentación nunca los
   importa directamente.
 
-El repository vive en memoria del proceso del navegador: conserva cambios
-durante la navegación cliente y se reinicia con una recarga. No usa ninguna
-API de almacenamiento.
+La composición de cliente elige una única implementación de
+`ScheduleRepository` después de la selección inicial: local cifrado o cloud.
+En local usa `EncryptedDexieScheduleRepository` y una clave residente sólo en
+memoria; en cloud usa `CloudScheduleRepository` junto con la sesión de
+Supabase Auth. Los componentes consumen la misma fachada/casos de uso y no
+contienen condicionales sobre el adaptador. Cambiar de modo no migra ni mezcla
+datos.
 
-La composición directa del adaptador de memoria es temporal. La factoría para
-modo local/nube se incorporará cuando existan esos adaptadores. Los componentes
-continuarán consumiendo la misma fachada/casos de uso.
+`getSnapshot` es atómico para el repository local. En cloud coordina todas las
+lecturas necesarias y falla completo si alguna consulta falla, pero no pretende
+ser un snapshot transaccional de PostgreSQL entre varias consultas.
 
 ## Política de errores
 
@@ -87,9 +93,8 @@ sistema y las pruebas usan versiones deterministas.
 - `config/constants.ts`: identidad y constantes globales de UI.
 - `config/routes.ts`: rutas canónicas.
 - `config/colors.ts`: temas admitidos y referencias semánticas.
-- `config/features.ts`: activa solo prototipo, repository mock y cambios
-  semanales; nube, base local, autenticación, cifrado y drag and drop siguen
-  desactivados.
+- `config/client-schedule-composition.ts`: crea la composición local cifrada o
+  cloud a través de la factoría de repositories.
 - `config/environment.ts`: descripción segura del entorno.
 - `shared/logging/logger.ts`: único punto autorizado para logging.
 

@@ -1,6 +1,5 @@
 import type { Clock } from "@/domain/shared/clock";
 import {
-  ConflictError,
   NotFoundError,
   ScheduleOverlapError,
   type DomainError,
@@ -56,6 +55,8 @@ async function validateBaseClassOverlap(
     baseClassId: candidate.id,
     dayOfWeek: candidate.dayOfWeek,
     timeSlot,
+    startTime: candidate.startTime,
+    endTime: candidate.endTime,
   });
   if (!conflict.ok) return conflict;
   return conflict.value
@@ -109,23 +110,18 @@ export function deleteBaseClass(
   id: BaseClassId,
 ): Promise<Result<void, DomainError>> {
   return executeRepositoryOperation("deleteBaseClass", async () => {
-    const value = await repository.findBaseClass(id);
-    if (!value) return err(new NotFoundError("Clase base", id));
-    const changes = await repository.listWeeklyChanges();
-    if (
-      changes.some(
-        (change) =>
-          change.type !== "extra" && change.baseClassId === value.id,
-      )
-    ) {
-      return err(
-        new ConflictError(
-          "No se puede eliminar una clase base con cambios semanales.",
-          { id },
-        ),
-      );
+    const snapshot = await repository.getSnapshot();
+    if (!snapshot.baseClasses.some((value) => value.id === id)) {
+      return err(new NotFoundError("Clase base", id));
     }
-    await repository.deleteBaseClass(id);
+
+    await repository.reset({
+      ...snapshot,
+      baseClasses: snapshot.baseClasses.filter((value) => value.id !== id),
+      weeklyChanges: snapshot.weeklyChanges.filter(
+        (change) => change.type === "extra" || change.baseClassId !== id,
+      ),
+    });
     return ok(undefined);
   });
 }

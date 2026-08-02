@@ -9,8 +9,9 @@ import { encodeScheduleDroppableId } from "./dnd/schedule-dnd-ids";
 import { PrototypeDataProvider } from "@/presentation/providers/prototype-data-provider";
 import { createInitialScheduleSnapshot } from "@/test/fixtures/schedule-fixtures";
 import { createScheduleTestApplication } from "@/test/schedule-test-utils";
+import { createUnlockedScheduleTestComposition } from "@/test-utils/create-unlocked-schedule-test-composition";
 
-const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication }));
+const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication, compositionFactory: undefined as ReturnType<typeof createUnlockedScheduleTestComposition>["compositionFactory"] | undefined }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("@/config/prototype-composition", () => ({ get scheduleApplication() { return runtime.application; } }));
@@ -49,8 +50,9 @@ describe("anuncios accesibles DnD", () => {
     snapshot.baseClasses = snapshot.baseClasses.filter((item) => item.id === "clase-01");
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
     const user = userEvent.setup();
-    render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     const handle = await screen.findByRole("button", { name: "Mover Matemática" });
 
     await act(async () => handle.focus());

@@ -24,6 +24,9 @@ export default defineConfig({
         "src/presentation/features/schedule/components/weekly-extra-class-form.tsx",
         "src/presentation/features/schedule/base-schedule.tsx",
         "src/presentation/features/schedule/schedule-schemas.ts",
+        "src/application/auth/**/*.ts",
+        "src/infrastructure/supabase/**/*.ts",
+        "src/components/auth/cloud-auth-form.tsx",
       ],
       exclude: [
         "src/**/*.test.ts",

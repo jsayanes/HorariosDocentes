@@ -8,9 +8,11 @@ import type { ScheduleApplication } from "@/application/schedule";
 import { PrototypeDataProvider } from "@/presentation/providers/prototype-data-provider";
 import { createInitialScheduleSnapshot } from "@/test/fixtures/schedule-fixtures";
 import { createScheduleTestApplication } from "@/test/schedule-test-utils";
+import { createUnlockedScheduleTestComposition } from "@/test-utils/create-unlocked-schedule-test-composition";
 import { parseLocalTime } from "@/domain/schedule/value-objects/local-time";
+import { getWeekStart } from "@/domain/schedule/dates";
 
-const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication }));
+const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication, compositionFactory: undefined as ReturnType<typeof createUnlockedScheduleTestComposition>["compositionFactory"] | undefined }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("@/config/prototype-composition", () => ({
@@ -21,9 +23,14 @@ vi.mock("sonner", () => ({ toast }));
 import { SchedulePlanner } from "./schedule-planner";
 
 async function renderSchedulePlanner(snapshot = createInitialScheduleSnapshot()) {
-  const harness = createScheduleTestApplication(snapshot);
+  const currentWeekStart = getWeekStart(new Date());
+  const harness = createScheduleTestApplication({
+    ...snapshot,
+    weeklyChanges: snapshot.weeklyChanges.map((change) => ({ ...change, weekStart: currentWeekStart })),
+  });
   runtime.application = harness.application;
-  const rendered = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+  runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+  const rendered = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   return { ...harness, user: userEvent.setup(), ...rendered };
 }
@@ -119,7 +126,8 @@ describe("SchedulePlanner", () => {
     const before = await repository.findBaseClass("clase-02" as never);
     const classCard = document.querySelector<HTMLElement>("[data-schedule-draggable-id='schedule-item:base:clase-02']");
     if (!classCard) throw new Error("No se encontró la clase base esperada.");
-    await user.click(within(classCard).getByRole("button", { name: "Cancelar" }));
+    await user.click(within(classCard).getByRole("button", { name: /Acciones de/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Cancelar" }));
     expect(await screen.findByRole("dialog", { name: "Cancelar clase esta semana" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("Notas (opcionales)"), "Ausencia docente");
     await user.click(screen.getByRole("button", { name: "Guardar cancelación" }));

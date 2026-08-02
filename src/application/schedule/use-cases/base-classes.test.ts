@@ -186,11 +186,27 @@ describe("casos de uso del horario base", () => {
     expect((await deleteBaseClass(repository, missing.id)).ok).toBe(false);
   });
 
-  it("impide eliminar una clase base con cambios semanales", async () => {
+  it("elimina una clase base junto con sus cambios semanales asociados", async () => {
     repository = new MemoryScheduleRepository(createInitialScheduleSnapshot());
+    const before = await repository.getSnapshot();
     const result = await deleteBaseClass(repository, brandId<BaseClassId>("clase-01"));
+    expect(result.ok).toBe(true);
+    const after = await repository.getSnapshot();
+    expect(after.baseClasses).toEqual(before.baseClasses.filter((value) => value.id !== "clase-01"));
+    expect(after.weeklyChanges.some((value) => value.type !== "extra" && value.baseClassId === "clase-01")).toBe(false);
+    expect(after.weeklyChanges.filter((value) => value.type === "extra")).toEqual(before.weeklyChanges.filter((value) => value.type === "extra"));
+  });
+
+  it("conserva la clase y sus cambios si el reemplazo atómico falla", async () => {
+    repository = new MemoryScheduleRepository(createInitialScheduleSnapshot());
+    const before = await repository.getSnapshot();
+    repository.failNext("reset");
+
+    const result = await deleteBaseClass(repository, brandId<BaseClassId>("clase-01"));
+
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.code).toBe("REFERENCE_CONFLICT");
+    if (!result.ok) expect(result.error.code).toBe("REPOSITORY_ERROR");
+    expect(await repository.getSnapshot()).toEqual(before);
   });
 });
 

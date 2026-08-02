@@ -45,7 +45,7 @@ describe("infraestructura dnd del horario", () => {
     const extraCard = container.querySelector(`[data-schedule-draggable-id='${extraId}']`);
     const extraHandle = extraCard?.querySelector("button[aria-label='Mover Programación']");
     expect(extraHandle).toHaveAttribute("type", "button");
-    expect(extraHandle).toHaveAttribute("title", "Mover Programación");
+    expect(extraHandle).toHaveAttribute("title", "Arrastrar Programación a otro día u horario");
     expect(extraCard).toHaveTextContent("Extra");
     expect(container.querySelectorAll("[data-schedule-droppable-id]")).toHaveLength(75);
     expect(container.querySelector("[data-schedule-droppable-id='schedule-slot:monday:franja-01']")).toBeInTheDocument();

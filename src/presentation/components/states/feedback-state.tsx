@@ -21,7 +21,11 @@ export function FeedbackState({ kind, title, description, onRetry }: FeedbackSta
   const value = defaults[kind];
   const Icon = value.icon;
   return (
-    <div className="grid min-h-56 place-items-center rounded-2xl border border-dashed bg-muted/30 p-6 text-center">
+    <div
+      className="grid min-h-56 place-items-center rounded-2xl border border-dashed bg-muted/30 p-6 text-center"
+      role={kind === "error" || kind === "blocked" ? "alert" : "status"}
+      aria-live={kind === "error" || kind === "blocked" ? "assertive" : "polite"}
+    >
       <div className="max-w-sm">
         <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-background text-muted-foreground shadow-sm">
           <Icon className={kind === "loading" ? "size-5 animate-spin" : "size-5"} aria-hidden="true" />

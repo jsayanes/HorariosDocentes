@@ -26,4 +26,34 @@
       color-mix(in srgb, var(--ring) 45%, transparent);
     outline-offset: var(--app-focus-ring-offset);
   }
+
+  .schedule-card-control {
+    opacity: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .schedule-card .schedule-card-control {
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(-0.125rem);
+    }
+
+    .schedule-card:hover .schedule-card-control,
+    .schedule-card:focus-within .schedule-card-control {
+      pointer-events: auto;
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
 }

@@ -15,7 +15,16 @@ const localPrivateIpv4Origins = Object.values(networkInterfaces())
 const allowedDevOrigins = [...new Set([...(configuredDevOrigins ?? []), ...localPrivateIpv4Origins])];
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   allowedDevOrigins,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [{ key: "X-Accel-Buffering", value: "no" }],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

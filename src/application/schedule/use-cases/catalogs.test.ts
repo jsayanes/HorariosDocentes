@@ -19,6 +19,7 @@ import {
   createSubject,
   createTimeSlot,
   deleteAcademicYear,
+  deleteCatalogWithReferences,
   deleteGroup,
   deleteInstitution,
   deleteLocation,
@@ -37,7 +38,7 @@ import {
   updateSubject,
   updateTimeSlot,
 } from "./catalogs";
-import { validateDeletion } from "./integrity";
+import { buildCatalogCascadeDeletion, validateDeletion } from "./integrity";
 
 const timestamp = "2026-07-24T12:00:00.000Z";
 
@@ -215,4 +216,95 @@ describe("casos de uso CRUD de catálogos", () => {
     expect((await deleteGroup(repository, brandId<GroupId>("missing"))).ok).toBe(false);
     expect((await deleteTimeSlot(repository, freeSnapshot.timeSlots[0].id)).ok).toBe(true);
   });
+
+  it("elimina Programación con sus grupos, clases y cambios relacionados en una sola operación", async () => {
+    const before = await repository.getSnapshot();
+    const subject = before.subjects.find((item) => item.name === "Programación");
+    if (!subject) throw new Error("Falta la materia Programación.");
+    const expected = buildCatalogCascadeDeletion(before, "subject", subject.id);
+
+    const result = await deleteCatalogWithReferences(
+      repository,
+      "subject",
+      subject.id,
+    );
+
+    expect(result).toEqual({ ok: true, value: expected.impact });
+    expect(await repository.getSnapshot()).toEqual(expected.snapshot);
+    expect(expected.impact.groups).toBeGreaterThan(0);
+    expect(expected.impact.baseClasses).toBeGreaterThan(0);
+    expect(
+      (await repository.getSnapshot()).groups.some(
+        (item) => item.name === "Taller de Robótica",
+      ),
+    ).toBe(false);
+  });
+
+  it("calcula y elimina la cadena Montevideo, instituciones, grupos y clases sin afectar registros ajenos", async () => {
+    const before = await repository.getSnapshot();
+    const location = before.locations.find((item) => item.name === "Montevideo");
+    if (!location) throw new Error("Falta la localidad Montevideo.");
+    const expected = buildCatalogCascadeDeletion(before, "location", location.id);
+
+    const result = await deleteCatalogWithReferences(
+      repository,
+      "location",
+      location.id,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(await repository.getSnapshot()).toEqual(expected.snapshot);
+    expect(expected.impact.institutions).toBeGreaterThan(0);
+    expect(expected.impact.groups).toBeGreaterThan(0);
+    expect(
+      (await repository.getSnapshot()).institutions.some(
+        (item) => item.name === "UTU Informática Buceo",
+      ),
+    ).toBe(false);
+  });
+
+  it("conserva el snapshot completo si falla el reemplazo atómico", async () => {
+    const before = await repository.getSnapshot();
+    const group = before.groups.find((item) => item.name === "Taller de Robótica");
+    if (!group) throw new Error("Falta el grupo Taller de Robótica.");
+    repository.failNext("reset");
+
+    const result = await deleteCatalogWithReferences(
+      repository,
+      "group",
+      group.id,
+    );
+
+    expect(result.ok).toBe(false);
+    expect(await repository.getSnapshot()).toEqual(before);
+  });
+
+  it("aplica la eliminación atómica a cada tipo de catálogo y rechaza IDs inexistentes", async () => {
+    const initial = createInitialScheduleSnapshot();
+    const cases = [
+      ["academicYear", initial.academicYears[0].id],
+      ["location", initial.locations[0].id],
+      ["institution", initial.institutions[0].id],
+      ["subject", initial.subjects[0].id],
+      ["group", initial.groups[0].id],
+      ["timeSlot", initial.timeSlots[0].id],
+    ] as const;
+
+    for (const [entity, id] of cases) {
+      const isolated = new MemoryScheduleRepository(initial);
+      const expected = buildCatalogCascadeDeletion(initial, entity, id);
+      const result = await deleteCatalogWithReferences(isolated, entity, id);
+      expect(result).toEqual({ ok: true, value: expected.impact });
+      expect(await isolated.getSnapshot()).toEqual(expected.snapshot);
+    }
+
+    const missing = await deleteCatalogWithReferences(
+      new MemoryScheduleRepository(initial),
+      "institution",
+      "missing",
+    );
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error.code).toBe("NOT_FOUND");
+  });
+
 });

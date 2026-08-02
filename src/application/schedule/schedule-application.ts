@@ -38,6 +38,7 @@ import {
   createSubject,
   createTimeSlot,
   deleteAcademicYear,
+  deleteCatalogWithReferences,
   deleteGroup,
   deleteInstitution,
   deleteLocation,
@@ -50,6 +51,7 @@ import {
   updateSubject,
   updateTimeSlot,
 } from "./use-cases/catalogs";
+import type { CatalogDeletionEntity } from "./use-cases/integrity";
 import {
   createBaseClass,
   deleteBaseClass,
@@ -163,6 +165,9 @@ export class ScheduleApplication {
       : createGroup(this.dependencies.repository, value);
   }
   deleteGroup(id: GroupId) { return deleteGroup(this.dependencies.repository, id); }
+  deleteCatalogWithReferences(entity: CatalogDeletionEntity, id: string) {
+    return deleteCatalogWithReferences(this.dependencies.repository, entity, id);
+  }
 
   async saveTimeSlot(value: TimeSlot) {
     const input = {
@@ -193,6 +198,8 @@ export class ScheduleApplication {
       institutionId: value.institutionId,
       dayOfWeek: value.dayOfWeek,
       timeSlotId: value.timeSlotId,
+      startTime: value.startTime,
+      endTime: value.endTime,
       color: value.color,
       notes: value.notes,
     };
@@ -221,6 +228,8 @@ export class ScheduleApplication {
         baseClassId: value.baseClassId,
         targetDayOfWeek: value.targetDayOfWeek,
         targetTimeSlotId: value.targetTimeSlotId,
+        targetStartTime: value.targetStartTime,
+        targetEndTime: value.targetEndTime,
         notes: value.notes,
       } satisfies Omit<WeeklyMove, "id" | "createdAt" | "updatedAt">;
       return moveClassForWeekUseCase(
@@ -253,6 +262,8 @@ export class ScheduleApplication {
       institutionId: value.institutionId,
       dayOfWeek: value.dayOfWeek,
       timeSlotId: value.timeSlotId,
+      startTime: value.startTime,
+      endTime: value.endTime,
       color: value.color,
       notes: value.notes,
     } satisfies Omit<WeeklyExtraClass, "id" | "createdAt" | "updatedAt">;

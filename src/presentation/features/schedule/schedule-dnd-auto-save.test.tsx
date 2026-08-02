@@ -10,9 +10,10 @@ import { createInitialScheduleSnapshot } from "@/test/fixtures/schedule-fixtures
 import { MemoryScheduleRepository } from "@/infrastructure/memory/memory-schedule-repository";
 import { createFailOnceSaveWeeklyChangeRepository } from "@/test/fail-once-save-weekly-change-repository";
 import type { ScheduleRepository } from "@/domain/schedule/repository";
-import { createScheduleTestApplication } from "@/test/schedule-test-utils";
+import { alignWeeklyChangesWithCurrentWeek, createScheduleTestApplication } from "@/test/schedule-test-utils";
+import { createUnlockedScheduleTestComposition } from "@/test-utils/create-unlocked-schedule-test-composition";
 
-const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication, dragEnd: undefined as undefined | ((event: { active: { id: string }; over: { id: string } | null }) => void) }));
+const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication, compositionFactory: undefined as ReturnType<typeof createUnlockedScheduleTestComposition>["compositionFactory"] | undefined, dragEnd: undefined as undefined | ((event: { active: { id: string }; over: { id: string } | null }) => void) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("@/config/prototype-composition", () => ({ get scheduleApplication() { return runtime.application; } }));
@@ -28,6 +29,9 @@ vi.mock("@dnd-kit/core", () => ({
 import { SchedulePlanner } from "./schedule-planner";
 
 describe("guardado automático por arrastre", () => {
+  function currentWeekSnapshot() {
+    return alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
+  }
   function createDeferred<T>() {
     let resolve!: (value: T | PromiseLike<T>) => void;
     const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
@@ -41,12 +45,13 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("guarda una vez al soltar una base válida y omite misma celda y extraordinaria", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = [snapshot.baseClasses[0]];
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const before = await harness.repository.findBaseClass("clase-01" as never);
     const dragEnd = runtime.dragEnd;
@@ -66,12 +71,13 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("bloquea un destino ocupado sin modificar el repository ni la grilla", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = snapshot.baseClasses.filter((item) => item.id === "clase-01" || item.id === "clase-02");
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    const { container } = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    const { container } = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const beforeBase = await harness.repository.listBaseClasses();
     const beforeChanges = await harness.repository.listWeeklyChanges();
@@ -100,14 +106,15 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("conserva el estado al fallar saveWeeklyChange una vez durante un arrastre válido", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = [snapshot.baseClasses[0]];
     const memoryRepository = new MemoryScheduleRepository(snapshot);
     const controlled = createFailOnceSaveWeeklyChangeRepository(memoryRepository);
     const harness = createScheduleTestApplication(snapshot, { repository: controlled.repository });
     runtime.application = harness.application;
-    const { container } = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    const { container } = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const beforeBase = await memoryRepository.listBaseClasses();
     const beforeChanges = await memoryRepository.listWeeklyChanges();
@@ -139,14 +146,15 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("guarda el segundo arrastre cuando el fallo único ya fue consumido", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = [snapshot.baseClasses[0]];
     const memoryRepository = new MemoryScheduleRepository(snapshot);
     const controlled = createFailOnceSaveWeeklyChangeRepository(memoryRepository);
     const harness = createScheduleTestApplication(snapshot, { repository: controlled.repository });
     runtime.application = harness.application;
-    const { container } = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    const { container } = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const beforeBase = await memoryRepository.listBaseClasses();
     const dragEnd = runtime.dragEnd;
@@ -180,7 +188,7 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("ignora un segundo drag de la misma clase mientras el primero guarda", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = [snapshot.baseClasses[0]];
     const memoryRepository = new MemoryScheduleRepository(snapshot);
@@ -201,7 +209,8 @@ describe("guardado automático por arrastre", () => {
     });
     const harness = createScheduleTestApplication(snapshot, { repository });
     runtime.application = harness.application;
-    const { container } = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    const { container } = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const beforeBase = await memoryRepository.listBaseClasses();
     const dragEnd = runtime.dragEnd;
@@ -243,13 +252,14 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("reconstruye el movimiento persistido al remontar con el mismo repository", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = [snapshot.baseClasses[0]];
     const memoryRepository = new MemoryScheduleRepository(snapshot);
     const firstHarness = createScheduleTestApplication(snapshot, { repository: memoryRepository });
     runtime.application = firstHarness.application;
-    const firstMount = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: firstHarness.application, repository: firstHarness.repository }).compositionFactory;
+    const firstMount = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const beforeBase = await memoryRepository.listBaseClasses();
     const dragEnd = runtime.dragEnd;
@@ -267,7 +277,8 @@ describe("guardado automático por arrastre", () => {
 
     const secondHarness = createScheduleTestApplication(snapshot, { repository: memoryRepository });
     runtime.application = secondHarness.application;
-    const secondMount = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: secondHarness.application, repository: secondHarness.repository }).compositionFactory;
+    const secondMount = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(await memoryRepository.listBaseClasses()).toEqual(beforeBase);
     expect(await memoryRepository.listWeeklyChanges()).toEqual(persisted);
@@ -281,12 +292,13 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("actualiza la misma extraordinaria al soltarla en un destino libre", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.baseClasses = [];
     snapshot.weeklyChanges = snapshot.weeklyChanges.filter((change) => change.type === "extra");
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    const { container } = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    const { container } = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const beforeBase = await harness.repository.listBaseClasses();
     const before = await harness.repository.listWeeklyChanges();
@@ -313,12 +325,13 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("mantiene una extraordinaria en origen ante solapamiento y no crea movimientos", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.baseClasses = snapshot.baseClasses.filter((item) => item.id === "clase-01");
     snapshot.weeklyChanges = snapshot.weeklyChanges.filter((change) => change.type === "extra");
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    const { container } = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    const { container } = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const beforeBase = await harness.repository.listBaseClasses();
     const beforeChanges = await harness.repository.listWeeklyChanges();
@@ -337,12 +350,13 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("omite una extraordinaria soltada en su misma celda", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.baseClasses = [];
     snapshot.weeklyChanges = snapshot.weeklyChanges.filter((change) => change.type === "extra");
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const before = await harness.repository.listWeeklyChanges();
     const dragEnd = runtime.dragEnd;
@@ -356,14 +370,15 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("recupera el arrastre de una extraordinaria después de un fallo único de repository", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.baseClasses = [];
     snapshot.weeklyChanges = snapshot.weeklyChanges.filter((change) => change.type === "extra");
     const memoryRepository = new MemoryScheduleRepository(snapshot);
     const controlled = createFailOnceSaveWeeklyChangeRepository(memoryRepository);
     const harness = createScheduleTestApplication(snapshot, { repository: controlled.repository });
     runtime.application = harness.application;
-    const { container } = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    const { container } = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const before = await memoryRepository.listWeeklyChanges();
     const dragEnd = runtime.dragEnd;
@@ -384,7 +399,7 @@ describe("guardado automático por arrastre", () => {
   });
 
   it("ignora un segundo arrastre de la misma extraordinaria mientras se guarda", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = currentWeekSnapshot();
     snapshot.baseClasses = [];
     snapshot.weeklyChanges = snapshot.weeklyChanges.filter((change) => change.type === "extra");
     const memoryRepository = new MemoryScheduleRepository(snapshot);
@@ -405,7 +420,8 @@ describe("guardado automático por arrastre", () => {
     });
     const harness = createScheduleTestApplication(snapshot, { repository });
     runtime.application = harness.application;
-    const { container } = render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    const { container } = render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const dragEnd = runtime.dragEnd;
     if (!dragEnd) throw new Error("No se capturó onDragEnd.");

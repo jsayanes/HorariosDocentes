@@ -26,6 +26,8 @@ export type OverlapCandidate = {
   baseClassId?: BaseClassId;
   dayOfWeek: DayOfWeek;
   timeSlot: Pick<TimeSlot, "startTime" | "endTime">;
+  startTime?: EffectiveClass["startTime"];
+  endTime?: EffectiveClass["endTime"];
 };
 
 export function timeSlotToRange(
@@ -36,11 +38,15 @@ export function timeSlotToRange(
 
 export function findScheduleOverlap(
   classes: ReadonlyArray<
-    Pick<EffectiveClass, "id" | "baseClassId" | "dayOfWeek" | "timeSlot">
+    Pick<EffectiveClass, "id" | "baseClassId" | "dayOfWeek" | "timeSlot"> &
+      Partial<Pick<EffectiveClass, "startTime" | "endTime">>
   >,
   candidate: OverlapCandidate,
 ): Result<OverlapConflict | null, ValidationError> {
-  const requestedRange = timeSlotToRange(candidate.timeSlot);
+  const requestedRange = createTimeRange(
+    candidate.startTime ?? candidate.timeSlot.startTime,
+    candidate.endTime ?? candidate.timeSlot.endTime,
+  );
   if (!requestedRange.ok) return requestedRange;
 
   for (const item of classes) {
@@ -48,7 +54,10 @@ export function findScheduleOverlap(
     if (candidate.baseClassId && item.baseClassId === candidate.baseClassId) continue;
     if (item.dayOfWeek !== candidate.dayOfWeek) continue;
 
-    const conflictingRange = timeSlotToRange(item.timeSlot);
+    const conflictingRange = createTimeRange(
+      item.startTime ?? item.timeSlot.startTime,
+      item.endTime ?? item.timeSlot.endTime,
+    );
     if (!conflictingRange.ok) return conflictingRange;
     if (intervalsOverlap(requestedRange.value, conflictingRange.value)) {
       return ok({

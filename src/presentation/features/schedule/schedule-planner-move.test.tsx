@@ -8,11 +8,12 @@ import type { ScheduleApplication } from "@/application/schedule";
 import { PrototypeDataProvider } from "@/presentation/providers/prototype-data-provider";
 import { createInitialScheduleSnapshot } from "@/test/fixtures/schedule-fixtures";
 import { createFailOnceSaveWeeklyChangeRepository } from "@/test/fail-once-save-weekly-change-repository";
-import { createScheduleTestApplication } from "@/test/schedule-test-utils";
+import { alignWeeklyChangesWithCurrentWeek, createScheduleTestApplication } from "@/test/schedule-test-utils";
+import { createUnlockedScheduleTestComposition } from "@/test-utils/create-unlocked-schedule-test-composition";
 import { MemoryScheduleRepository } from "@/infrastructure/memory/memory-schedule-repository";
 import type { ScheduleRepository } from "@/domain/schedule/repository";
 
-const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication }));
+const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication, compositionFactory: undefined as ReturnType<typeof createUnlockedScheduleTestComposition>["compositionFactory"] | undefined }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/config/prototype-composition", () => ({ get scheduleApplication() { return runtime.application; } }));
 vi.mock("sonner", () => ({ toast }));
@@ -21,11 +22,12 @@ import { SchedulePlanner } from "./schedule-planner";
 async function renderSchedulePlannerForTest(options: { repository?: ScheduleRepository; snapshot?: ReturnType<typeof createInitialScheduleSnapshot> } = {}) {
   toast.success.mockClear();
   toast.error.mockClear();
-  const snapshot = options.snapshot ?? createInitialScheduleSnapshot();
+  const snapshot = alignWeeklyChangesWithCurrentWeek(options.snapshot ?? createInitialScheduleSnapshot());
   if (!options.snapshot) { snapshot.weeklyChanges = []; snapshot.baseClasses = [snapshot.baseClasses[0]]; }
   const harness = createScheduleTestApplication(snapshot, { repository: options.repository });
   runtime.application = harness.application;
-  render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+  runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+  render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   return { ...harness, user: userEvent.setup(), base: snapshot.baseClasses[0] };
 }
@@ -37,11 +39,11 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
     expect(screen.getByRole("heading", { name: "Planificador semanal" })).toBeInTheDocument();
     expect(screen.getByText(/0 cambios temporales/)).toBeInTheDocument();
     expect(screen.getByText("No hay cambios temporales en esta semana.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mover/editar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Acciones de/ })).toBeInTheDocument();
   });
 
   it("monta el planificador con un repository controlado inyectado", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = [snapshot.baseClasses[0]];
     const memoryRepository = new MemoryScheduleRepository(snapshot);
@@ -51,7 +53,7 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
   });
 
   it("muestra un movimiento previamente guardado a través del repository delegado", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
     const existing = snapshot.weeklyChanges.find((item) => item.type === "move");
     if (!existing || existing.type !== "move") throw new Error("Falta el movimiento de fixture.");
     snapshot.weeklyChanges = [existing];
@@ -97,14 +99,15 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
   });
 
   it("conserva el formulario tras el primer fallo de repository al crear un movimiento", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = [snapshot.baseClasses[0]];
     const memoryRepository = new MemoryScheduleRepository(snapshot);
     const controlled = createFailOnceSaveWeeklyChangeRepository(memoryRepository);
     const { user } = await renderSchedulePlannerForTest({ snapshot, repository: controlled.repository });
     const before = await memoryRepository.findBaseClass("clase-01" as never);
-    await user.click(screen.getByRole("button", { name: "Mover/editar" }));
+    await user.click(screen.getByRole("button", { name: /Acciones de/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Mover/editar" }));
     const dialog = await screen.findByRole("dialog", { name: "Mover clase esta semana" });
     await user.selectOptions(within(dialog).getByLabelText("Día de destino"), "sunday");
     await user.type(within(dialog).getByLabelText("Notas (opcionales)"), "Reintento después de error");
@@ -133,7 +136,8 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
   it("crea un movimiento, actualiza semana y panel, sin alterar la base", async () => {
     const { user, repository, base } = await renderSchedulePlannerForTest();
     const before = await repository.findBaseClass(base.id);
-    await user.click(screen.getByRole("button", { name: "Mover/editar" }));
+    await user.click(screen.getByRole("button", { name: /Acciones de/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Mover/editar" }));
     const dialog = await screen.findByRole("dialog", { name: "Mover clase esta semana" });
     expect(within(dialog).getByText(/Origen:/)).toBeInTheDocument();
     await user.selectOptions(within(dialog).getByLabelText("Día de destino"), "wednesday");
@@ -153,7 +157,8 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
 
   it("mantiene el formulario abierto ante un destino inválido", async () => {
     const { user, repository } = await renderSchedulePlannerForTest();
-    await user.click(screen.getByRole("button", { name: "Mover/editar" }));
+    await user.click(screen.getByRole("button", { name: /Acciones de/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Mover/editar" }));
     const dialog = await screen.findByRole("dialog", { name: "Mover clase esta semana" });
     await user.selectOptions(within(dialog).getByLabelText("Franja de destino"), "");
     await user.click(within(dialog).getByRole("button", { name: "Guardar movimiento" }));
@@ -162,17 +167,19 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
   });
 
   it("conserva el movimiento en edición tras un conflicto y permite reintentar", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = snapshot.baseClasses.filter((item) => item.id === "clase-01" || item.id === "clase-02");
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const user = userEvent.setup();
     const before = await harness.repository.listBaseClasses();
     const cards = screen.getAllByRole("article", { name: /1.º BD, Matemática/ });
-    await user.click(within(cards[0]).getByRole("button", { name: "Mover/editar" }));
+    await user.click(within(cards[0]).getByRole("button", { name: /Acciones de/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Mover/editar" }));
     const dialog = await screen.findByRole("dialog", { name: "Mover clase esta semana" });
     await user.selectOptions(within(dialog).getByLabelText("Día de destino"), "monday");
     await user.selectOptions(within(dialog).getByLabelText("Franja de destino"), "franja-02");
@@ -192,11 +199,12 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
   });
 
   it("edita desde el panel sin duplicar el movimiento ni alterar la base", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
     snapshot.weeklyChanges = [snapshot.weeklyChanges.find((item) => item.type === "move")!];
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const user = userEvent.setup();
     const before = await harness.repository.findBaseClass("clase-01" as never);
@@ -217,11 +225,12 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
   });
 
   it("permite cancelar o confirmar la reversión sin afectar el horario base", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
     snapshot.weeklyChanges = [snapshot.weeklyChanges.find((item) => item.type === "move")!];
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const user = userEvent.setup();
     const before = await harness.repository.findBaseClass("clase-01" as never);
@@ -238,11 +247,12 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
   });
 
   it("conserva el movimiento anterior ante conflicto de edición y lo actualiza al reintentar", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
     snapshot.weeklyChanges = [snapshot.weeklyChanges.find((item) => item.type === "move")!];
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const user = userEvent.setup();
     const beforeBase = await harness.repository.listBaseClasses();
@@ -269,7 +279,7 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
   });
 
   it("acepta franjas consecutivas sin crear un solapamiento", async () => {
-    const snapshot = createInitialScheduleSnapshot();
+    const snapshot = alignWeeklyChangesWithCurrentWeek(createInitialScheduleSnapshot());
     snapshot.weeklyChanges = [];
     snapshot.baseClasses = snapshot.baseClasses.filter((item) => item.id === "clase-01" || item.id === "clase-02").map((item) => item.id === "clase-02" ? { ...item, timeSlotId: "franja-03" as never } : item);
     const first = snapshot.timeSlots.find((slot) => slot.id === "franja-01")!;
@@ -277,12 +287,14 @@ describe("SchedulePlanner: movimiento semanal básico", () => {
     expect(first.endTime).toBe(destination.startTime);
     const harness = createScheduleTestApplication(snapshot);
     runtime.application = harness.application;
-    render(<PrototypeDataProvider><SchedulePlanner /></PrototypeDataProvider>);
+    runtime.compositionFactory = createUnlockedScheduleTestComposition({ application: harness.application, repository: harness.repository }).compositionFactory;
+    render(<PrototypeDataProvider compositionFactory={runtime.compositionFactory}><SchedulePlanner /></PrototypeDataProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const user = userEvent.setup();
     const before = await harness.repository.findBaseClass("clase-02" as never);
     const cards = screen.getAllByRole("article", { name: /2.º EMT Informática, Programación/ });
-    await user.click(within(cards[0]).getByRole("button", { name: "Mover/editar" }));
+    await user.click(within(cards[0]).getByRole("button", { name: /Acciones de/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Mover/editar" }));
     const dialog = await screen.findByRole("dialog", { name: "Mover clase esta semana" });
     await user.selectOptions(within(dialog).getByLabelText("Día de destino"), "monday");
     await user.selectOptions(within(dialog).getByLabelText("Franja de destino"), "franja-02");

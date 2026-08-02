@@ -26,6 +26,9 @@ import type {
 } from "@/domain/schedule/types";
 
 import {
+  buildCatalogCascadeDeletion,
+  type CatalogDeletionEntity,
+  type CatalogDeletionImpact,
   validateDeletion,
   validateGroupReferences,
   validateInstitutionReferences,
@@ -185,3 +188,48 @@ export const deleteInstitution = (repository: ScheduleRepository, id: Institutio
 export const deleteSubject = (repository: ScheduleRepository, id: SubjectId) => deleteCatalog(repository, "deleteSubject", "subject", id, subjects(repository));
 export const deleteGroup = (repository: ScheduleRepository, id: GroupId) => deleteCatalog(repository, "deleteGroup", "group", id, groups(repository));
 export const deleteTimeSlot = (repository: ScheduleRepository, id: TimeSlotId) => deleteCatalog(repository, "deleteTimeSlot", "timeSlot", id, timeSlots(repository));
+
+const catalogNames: Record<CatalogDeletionEntity, string> = {
+  academicYear: "Año lectivo",
+  location: "Localidad",
+  institution: "Institución",
+  subject: "Materia",
+  group: "Grupo",
+  timeSlot: "Franja horaria",
+};
+
+function catalogExists(
+  snapshot: Awaited<ReturnType<ScheduleRepository["getSnapshot"]>>,
+  entity: CatalogDeletionEntity,
+  id: string,
+): boolean {
+  const collection =
+    entity === "academicYear"
+      ? snapshot.academicYears
+      : entity === "location"
+        ? snapshot.locations
+        : entity === "institution"
+          ? snapshot.institutions
+          : entity === "subject"
+            ? snapshot.subjects
+            : entity === "group"
+              ? snapshot.groups
+              : snapshot.timeSlots;
+  return collection.some((item) => item.id === id);
+}
+
+export function deleteCatalogWithReferences(
+  repository: ScheduleRepository,
+  entity: CatalogDeletionEntity,
+  id: string,
+): Promise<Result<CatalogDeletionImpact, DomainError>> {
+  return executeRepositoryOperation("deleteCatalogWithReferences", async () => {
+    const current = await repository.getSnapshot();
+    if (!catalogExists(current, entity, id)) {
+      return err(new NotFoundError(catalogNames[entity], id));
+    }
+    const deletion = buildCatalogCascadeDeletion(current, entity, id);
+    await repository.reset(deletion.snapshot);
+    return ok(deletion.impact);
+  });
+}

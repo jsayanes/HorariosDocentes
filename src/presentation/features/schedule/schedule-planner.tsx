@@ -20,9 +20,12 @@ import { addWeeks, getWeekRangeLabel, getWeekStart } from "@/domain/schedule/dat
 import type { DayOfWeek } from "@/domain/schedule/value-objects/day-of-week";
 import { DAYS_OF_WEEK } from "@/domain/schedule/value-objects/day-of-week";
 import type { EffectiveClass, EffectiveWeek, ScheduleGridSettings, WeeklyCancellation, WeeklyChange, WeeklyExtraClass, WeeklyMove } from "@/domain/schedule/types";
+import { durationInMinutes, shiftLocalTime } from "@/domain/schedule/time-utils";
+import { parseLocalTime } from "@/domain/schedule/value-objects/local-time";
 import { PageHeader } from "@/presentation/components/layout/page-header";
 import { FeedbackState } from "@/presentation/components/states/feedback-state";
 import { ScheduleGrid } from "@/presentation/features/schedule/components/schedule-grid";
+import { WeekendVisibilityControl } from "@/presentation/features/schedule/components/weekend-visibility-control";
 import { ScheduleDndContext, type ScheduleMoveRequest } from "@/presentation/features/schedule/dnd/schedule-dnd-context";
 import { decodeScheduleDroppableId } from "@/presentation/features/schedule/dnd/schedule-dnd-ids";
 import { buildDragCancelAnnouncement, buildDragOverAnnouncement, buildDragStartAnnouncement, buildIgnoredAnnouncement, buildOverlapAnnouncement, buildRepositoryErrorAnnouncement, buildSavingAnnouncement, buildSuccessAnnouncement, buildOutsideAnnouncement } from "@/presentation/features/schedule/dnd/schedule-dnd-announcements";
@@ -64,12 +67,17 @@ export function SchedulePlanner() {
   const [restorePending, setRestorePending] = useState(false);
   const [restoreError, setRestoreError] = useState<string>();
   const [editor, setEditor] = useState<EditorState>(null);
+  const [extraDraft, setExtraDraft] = useState<WeeklyExtraClass>();
   const [pendingDeletion, setPendingDeletion] = useState<PendingWeeklyChangeDeletion>(null);
   const [deletionPending, setDeletionPending] = useState(false);
   const [deletionError, setDeletionError] = useState<string>();
   const [savingScheduleItemIds, setSavingScheduleItemIds] = useState<Set<string>>(() => new Set());
+  const [draggingScheduleItem, setDraggingScheduleItem] = useState(false);
   const [gridSettings, setGridSettings] = useState<ScheduleGridSettings>({ activeDays: ["monday", "tuesday", "wednesday", "thursday", "friday"] });
+  const [savingVisibleDays, setSavingVisibleDays] = useState(false);
   const savingScheduleItemIdsRef = useRef(new Set<string>());
+  const extraClassTriggerRef = useRef<HTMLButtonElement>(null);
+  const returnFocusToExtraClassTriggerRef = useRef(false);
 
   async function loadWeek() {
     setWeekLoading(true);
@@ -98,10 +106,21 @@ export function SchedulePlanner() {
   useEffect(() => { void scheduleApplication.getScheduleGridSettings().then((result) => { if (result.ok) setGridSettings(result.value); }); }, []);
 
   async function saveVisibleDays(activeDays: ScheduleGridSettings["activeDays"]) {
-    const result = await scheduleApplication.saveScheduleGridSettings({ activeDays });
-    if (!result.ok) { toast.error(result.error.message); return; }
-    setGridSettings(result.value);
-    toast.success("Días visibles guardados.");
+    const previousSettings = gridSettings;
+    setGridSettings({ activeDays });
+    setSavingVisibleDays(true);
+    try {
+      const result = await scheduleApplication.saveScheduleGridSettings({ activeDays });
+      if (!result.ok) {
+        setGridSettings(previousSettings);
+        toast.error(result.error.message);
+        return;
+      }
+      setGridSettings(result.value);
+      toast.success("Días visibles guardados.");
+    } finally {
+      setSavingVisibleDays(false);
+    }
   }
 
   const activeYear = snapshot?.academicYears.find((item) => item.active);
@@ -113,7 +132,30 @@ export function SchedulePlanner() {
   }), [week]);
 
   function openEditor(mode: "move" | "extra" | "cancellation", value?: EffectiveClass) {
+    setExtraDraft(undefined);
     setEditor({ mode, value });
+  }
+
+  function duplicateForWeek(value: EffectiveClass) {
+    if (!activeYear) return;
+    const now = scheduleApplication.nowIso();
+    setExtraDraft({
+      id: scheduleApplication.generateId<WeeklyExtraClass["id"]>(),
+      type: "extra",
+      weekStart,
+      academicYearId: activeYear.id,
+      groupId: value.group.id,
+      subjectId: value.subject.id,
+      institutionId: value.institution.id,
+      dayOfWeek: value.dayOfWeek,
+      timeSlotId: value.timeSlot.id,
+      startTime: value.startTime,
+      endTime: value.endTime,
+      notes: value.notes,
+      createdAt: now,
+      updatedAt: now,
+    });
+    setEditor({ mode: "extra" });
   }
 
   async function saveDraggedMove({ source, destination }: ScheduleMoveRequest) {
@@ -131,16 +173,24 @@ export function SchedulePlanner() {
       const existingMove = source.baseClassId
         ? week.changes.find((change): change is WeeklyMove => change.type === "move" && change.baseClassId === source.baseClassId)
         : undefined;
+      const destinationSlot = snapshot.timeSlots.find((slot) => slot.id === destination.timeSlotId);
+      if (!destinationSlot) return;
+      const duration = durationInMinutes(source.startTime, source.endTime);
+      const targetEndTime = shiftLocalTime(destinationSlot.startTime, duration);
+      if (!targetEndTime) {
+        toast.error("El movimiento debe terminar dentro del mismo día.");
+        return;
+      }
       if (source.status === "extra" && !extra) {
         setDndDebug((state) => ({ ...state, result: "ignored" }));
         return;
       }
       const result = extra
-        ? await scheduleApplication.updateWeeklyChange({ ...extra, dayOfWeek: destination.dayOfWeek, timeSlotId: destination.timeSlotId as WeeklyExtraClass["timeSlotId"] })
+        ? await scheduleApplication.updateWeeklyChange({ ...extra, dayOfWeek: destination.dayOfWeek, timeSlotId: destination.timeSlotId as WeeklyExtraClass["timeSlotId"], startTime: destinationSlot.startTime, endTime: targetEndTime })
         : existingMove
-          ? await scheduleApplication.updateWeeklyChange({ ...existingMove, targetDayOfWeek: destination.dayOfWeek, targetTimeSlotId: destination.timeSlotId as WeeklyMove["targetTimeSlotId"] })
+          ? await scheduleApplication.updateWeeklyChange({ ...existingMove, targetDayOfWeek: destination.dayOfWeek, targetTimeSlotId: destination.timeSlotId as WeeklyMove["targetTimeSlotId"], targetStartTime: destinationSlot.startTime, targetEndTime })
           : source.baseClassId
-            ? await scheduleApplication.moveClassForWeek({ type: "move", weekStart, baseClassId: source.baseClassId, targetDayOfWeek: destination.dayOfWeek, targetTimeSlotId: destination.timeSlotId as WeeklyMove["targetTimeSlotId"] })
+            ? await scheduleApplication.moveClassForWeek({ type: "move", weekStart, baseClassId: source.baseClassId, targetDayOfWeek: destination.dayOfWeek, targetTimeSlotId: destination.timeSlotId as WeeklyMove["targetTimeSlotId"], targetStartTime: destinationSlot.startTime, targetEndTime })
             : undefined;
       if (!result) return;
       if (!result.ok) {
@@ -152,7 +202,6 @@ export function SchedulePlanner() {
       await refresh();
       await loadWeek();
       toast.success(extra ? "Clase extraordinaria actualizada." : "Movimiento semanal guardado.");
-      const destinationSlot = snapshot.timeSlots.find((slot) => slot.id === destination.timeSlotId);
       if (destinationSlot) setDndAnnouncement(buildSuccessAnnouncement(source, destination.dayOfWeek, destinationSlot));
       setDndDebug((state) => ({ ...state, result: "success" }));
     } finally {
@@ -164,18 +213,44 @@ export function SchedulePlanner() {
   async function saveExtra(data: WeeklyExtraClassFormValues) {
     if (!snapshot || !activeYear) return false;
     const existing = editor?.value?.status === "extra" ? week?.changes.find((change): change is WeeklyExtraClass => change.type === "extra" && change.id === editor.value?.sourceId) : undefined;
-    const draft = { type: "extra" as const, weekStart, academicYearId: activeYear.id, groupId: data.groupId as WeeklyExtraClass["groupId"], subjectId: data.subjectId as WeeklyExtraClass["subjectId"], institutionId: data.institutionId as WeeklyExtraClass["institutionId"], dayOfWeek: data.dayOfWeek, timeSlotId: data.timeSlotId as WeeklyExtraClass["timeSlotId"], color: data.color || undefined, notes: data.notes || undefined };
+    const startTime = parseLocalTime(data.startTime); const endTime = parseLocalTime(data.endTime);
+    if (!startTime.ok || !endTime.ok) { toast.error("Ingresá un horario válido."); return false; }
+    const draft = { type: "extra" as const, weekStart, academicYearId: activeYear.id, groupId: data.groupId as WeeklyExtraClass["groupId"], subjectId: data.subjectId as WeeklyExtraClass["subjectId"], institutionId: data.institutionId as WeeklyExtraClass["institutionId"], dayOfWeek: data.dayOfWeek, timeSlotId: data.timeSlotId as WeeklyExtraClass["timeSlotId"], startTime: startTime.value, endTime: endTime.value, color: data.color || undefined, notes: data.notes || undefined };
     const result = existing ? await scheduleApplication.updateWeeklyChange({ ...existing, ...draft }) : await scheduleApplication.createExtraClassForWeek(draft);
     if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
-    setEditor(null); await refresh(); await loadWeek(); toast.success(existing ? "Clase extraordinaria actualizada." : "Clase extraordinaria guardada."); return true;
+    setEditor(null); setExtraDraft(undefined); await refresh(); await loadWeek(); toast.success(existing ? "Clase extraordinaria actualizada." : "Clase extraordinaria guardada."); return true;
   }
 
   async function saveMove(data: WeeklyMoveFormValues) {
     if (!editor?.value?.baseClassId) return false;
+    const startTime = parseLocalTime(data.startTime); const endTime = parseLocalTime(data.endTime);
+    if (!startTime.ok || !endTime.ok) { toast.error("Ingresá un horario válido."); return false; }
     const existing = week?.changes.find((change): change is WeeklyMove => change.type === "move" && change.baseClassId === editor.value?.baseClassId);
-    const result = existing ? await scheduleApplication.updateWeeklyChange({ ...existing, targetDayOfWeek: data.dayOfWeek, targetTimeSlotId: data.timeSlotId as WeeklyMove["targetTimeSlotId"], notes: data.notes || undefined }) : await scheduleApplication.moveClassForWeek({ type: "move", weekStart, baseClassId: editor.value.baseClassId, targetDayOfWeek: data.dayOfWeek, targetTimeSlotId: data.timeSlotId as WeeklyMove["targetTimeSlotId"], notes: data.notes || undefined });
+    const result = existing ? await scheduleApplication.updateWeeklyChange({ ...existing, targetDayOfWeek: data.dayOfWeek, targetTimeSlotId: data.timeSlotId as WeeklyMove["targetTimeSlotId"], targetStartTime: startTime.value, targetEndTime: endTime.value, notes: data.notes || undefined }) : await scheduleApplication.moveClassForWeek({ type: "move", weekStart, baseClassId: editor.value.baseClassId, targetDayOfWeek: data.dayOfWeek, targetTimeSlotId: data.timeSlotId as WeeklyMove["targetTimeSlotId"], targetStartTime: startTime.value, targetEndTime: endTime.value, notes: data.notes || undefined });
     if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
     setEditor(null); await refresh(); await loadWeek(); toast.success("Movimiento semanal guardado."); return true;
+  }
+
+  async function resizeWeeklyClass(value: EffectiveClass, edge: "start" | "end", deltaMinutes: number) {
+    const nextStart = edge === "start" ? shiftLocalTime(value.startTime, deltaMinutes) : value.startTime;
+    const nextEnd = edge === "end" ? shiftLocalTime(value.endTime, deltaMinutes) : value.endTime;
+    if (!nextStart || !nextEnd) { toast.error("El horario debe permanecer dentro del mismo día."); return; }
+    const extra = value.status === "extra"
+      ? week?.changes.find((change): change is WeeklyExtraClass => change.type === "extra" && change.id === value.sourceId)
+      : undefined;
+    const move = value.baseClassId
+      ? week?.changes.find((change): change is WeeklyMove => change.type === "move" && change.baseClassId === value.baseClassId)
+      : undefined;
+    const result = extra
+      ? await scheduleApplication.updateWeeklyChange({ ...extra, startTime: nextStart, endTime: nextEnd })
+      : move
+        ? await scheduleApplication.updateWeeklyChange({ ...move, targetStartTime: nextStart, targetEndTime: nextEnd })
+        : value.baseClassId
+          ? await scheduleApplication.moveClassForWeek({ type: "move", weekStart, baseClassId: value.baseClassId, targetDayOfWeek: value.dayOfWeek, targetTimeSlotId: value.timeSlot.id, targetStartTime: nextStart, targetEndTime: nextEnd })
+          : undefined;
+    if (!result) return;
+    if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede redimensionar: el horario se superpone con otra clase." : result.error.message); return; }
+    await refresh(); await loadWeek(); toast.success(`Duración actualizada: ${nextStart}–${nextEnd}.`);
   }
 
 
@@ -303,9 +378,23 @@ export function SchedulePlanner() {
         eyebrow={activeYear?.name}
         title="Planificador semanal"
         description="Horario efectivo: combina la base con movimientos, cancelaciones y clases extraordinarias de la semana."
-        actions={<><Button variant="outline" onClick={() => setRestoreOpen(true)} disabled={changeCount === 0}><RotateCcw aria-hidden="true" />Restaurar semana</Button><Button onClick={() => openEditor("extra")}><CalendarPlus aria-hidden="true" />Clase extraordinaria</Button></>}
+        actions={<><Button variant="outline" onClick={() => setRestoreOpen(true)} disabled={changeCount === 0}><RotateCcw aria-hidden="true" />Restaurar semana</Button><Button ref={extraClassTriggerRef} onClick={() => { returnFocusToExtraClassTriggerRef.current = true; openEditor("extra"); }}><CalendarPlus aria-hidden="true" />Clase extraordinaria</Button></>}
       />
-      <Card className="border-0 shadow-card"><CardHeader><CardTitle>Días visibles</CardTitle><CardDescription>La grilla inicial usa lunes a viernes. Podés agregar sábado o domingo.</CardDescription></CardHeader><CardContent><div className="flex flex-wrap gap-3">{DAYS_OF_WEEK.map((day) => <label key={day.value} className="flex items-center gap-2"><input type="checkbox" checked={gridSettings.activeDays.includes(day.value)} onChange={(event) => { const activeDays = event.target.checked ? [...gridSettings.activeDays, day.value] : gridSettings.activeDays.filter((value) => value !== day.value); void saveVisibleDays(activeDays); }} />{day.label}</label>)}</div><Button className="mt-4" variant="outline" onClick={() => void saveVisibleDays(["monday", "tuesday", "wednesday", "thursday", "friday"])}>Restaurar lunes a viernes</Button></CardContent></Card>
+      <WeekendVisibilityControl
+        activeDays={gridSettings.activeDays}
+        disabled={savingVisibleDays}
+        onToggle={(day, visible) => {
+          const activeDays = visible
+            ? [...gridSettings.activeDays, day]
+            : gridSettings.activeDays.filter((value) => value !== day);
+          void saveVisibleDays(activeDays);
+        }}
+        onReset={() => void saveVisibleDays(
+          gridSettings.activeDays.filter(
+            (day) => day !== "saturday" && day !== "sunday",
+          ),
+        )}
+      />
       <Card className="border-0 shadow-card">
         <CardHeader className="border-b">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -324,8 +413,8 @@ export function SchedulePlanner() {
               No hay clases visibles en esta semana.
             </p>
           ) : null}
-          <ScheduleDndContext classes={week.classes} timeSlotIds={snapshot.timeSlots.filter((slot) => slot.active).sort((first, second) => first.order - second.order).map((slot) => slot.id)} onMoveRequested={saveDraggedMove} onDragStartId={(id) => { lastDndDestinationIdRef.current = null; const source = week.classes.find((item) => item.id === id.split(":").at(-1)); if (source) { draggedSourceRef.current = source; setDndAnnouncement(buildDragStartAnnouncement(source)); } setDndDebug((state) => ({ ...state, dragStartActiveId: id, result: "dragging" })); }} onDragOverId={(id) => { if (lastDndDestinationIdRef.current === id) return; const destination = id ? decodeScheduleDroppableId(id) : null; const source = draggedSourceRef.current; if (destination && source && destination.dayOfWeek === source.dayOfWeek && destination.timeSlotId === source.timeSlot.id) return; lastDndDestinationIdRef.current = id; const slot = destination ? snapshot.timeSlots.find((item) => item.id === destination.timeSlotId) : undefined; if (destination && slot) setDndAnnouncement(buildDragOverAnnouncement(destination.dayOfWeek, slot)); else if (!destination) setDndAnnouncement(buildOutsideAnnouncement()); setDndDebug((state) => ({ ...state, dragOverId: id, result: id ? "over-target" : "dragging" })); }} onDragCancelEvent={() => { lastDndDestinationIdRef.current = null; if (draggedSourceRef.current) setDndAnnouncement(buildDragCancelAnnouncement(draggedSourceRef.current)); draggedSourceRef.current = null; setDndDebug((state) => ({ ...state, result: "cancelled" })); }} onIgnored={(id, reason) => { if (week.classes.some((item) => item.id === id.split(":").at(-1))) setDndAnnouncement(buildIgnoredAnnouncement(reason)); }} onDragEndIds={(activeId, overId) => { lastDndDestinationIdRef.current = null; draggedSourceRef.current = null; setDndDebug((state) => ({ ...state, dragEndActiveId: activeId, dragEndOverId: overId, result: "ignored" })); }}>
-            <ScheduleGrid classes={week.classes} cancellations={week.cancellations} timeSlots={snapshot.timeSlots} activeDays={gridSettings.activeDays} savingScheduleItemIds={savingScheduleItemIds} onEdit={(value) => openEditor(value.status === "extra" ? "extra" : "move", value)} onCancel={(value) => openEditor("cancellation", value)} onDeleteChange={requestDeletionFromGrid} />
+          <ScheduleDndContext classes={week.classes} timeSlotIds={snapshot.timeSlots.filter((slot) => slot.active).sort((first, second) => first.order - second.order).map((slot) => slot.id)} onMoveRequested={saveDraggedMove} onDragStartId={(id) => { setDraggingScheduleItem(true); lastDndDestinationIdRef.current = null; const source = week.classes.find((item) => item.id === id.split(":").at(-1)); if (source) { draggedSourceRef.current = source; setDndAnnouncement(buildDragStartAnnouncement(source)); } setDndDebug((state) => ({ ...state, dragStartActiveId: id, result: "dragging" })); }} onDragOverId={(id) => { if (lastDndDestinationIdRef.current === id) return; const destination = id ? decodeScheduleDroppableId(id) : null; const source = draggedSourceRef.current; if (destination && source && destination.dayOfWeek === source.dayOfWeek && destination.timeSlotId === source.timeSlot.id) return; lastDndDestinationIdRef.current = id; const slot = destination ? snapshot.timeSlots.find((item) => item.id === destination.timeSlotId) : undefined; if (destination && slot) setDndAnnouncement(buildDragOverAnnouncement(destination.dayOfWeek, slot)); else if (!destination) setDndAnnouncement(buildOutsideAnnouncement()); setDndDebug((state) => ({ ...state, dragOverId: id, result: id ? "over-target" : "dragging" })); }} onDragCancelEvent={() => { setDraggingScheduleItem(false); lastDndDestinationIdRef.current = null; if (draggedSourceRef.current) setDndAnnouncement(buildDragCancelAnnouncement(draggedSourceRef.current)); draggedSourceRef.current = null; setDndDebug((state) => ({ ...state, result: "cancelled" })); }} onIgnored={(id, reason) => { if (week.classes.some((item) => item.id === id.split(":").at(-1))) setDndAnnouncement(buildIgnoredAnnouncement(reason)); }} onDragEndIds={(activeId, overId) => { setDraggingScheduleItem(false); lastDndDestinationIdRef.current = null; draggedSourceRef.current = null; setDndDebug((state) => ({ ...state, dragEndActiveId: activeId, dragEndOverId: overId, result: "ignored" })); }}>
+            <ScheduleGrid classes={week.classes} cancellations={week.cancellations} timeSlots={snapshot.timeSlots} activeDays={gridSettings.activeDays} hideUnusedTimeSlots={!draggingScheduleItem} savingScheduleItemIds={savingScheduleItemIds} onEdit={(value) => openEditor(value.status === "extra" ? "extra" : "move", value)} onDuplicate={duplicateForWeek} onCancel={(value) => openEditor("cancellation", value)} onDeleteChange={requestDeletionFromGrid} onResize={(value, edge, deltaMinutes) => void resizeWeeklyClass(value, edge, deltaMinutes)} />
           </ScheduleDndContext>
           <p role="status" aria-atomic="true" className="sr-only" data-schedule-dnd-announcement>{dndAnnouncement}</p>
           {debugEnabled ? <ScheduleDndDebugPanel state={dndDebug} /> : null}
@@ -346,10 +435,10 @@ export function SchedulePlanner() {
         })}</CardContent> : null}
       </Card>
 
-      <Dialog open={Boolean(editor)} onOpenChange={(open) => !open && setEditor(null)}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader><DialogTitle>{editor?.mode === "move" ? "Mover clase esta semana" : editor?.mode === "cancellation" ? "Cancelar clase esta semana" : editor?.value ? "Editar clase extraordinaria" : "Agregar clase extraordinaria"}</DialogTitle><DialogDescription>Este cambio no modifica el horario base.</DialogDescription></DialogHeader>
-          {editor?.mode === "move" && editor.value ? <WeeklyMoveForm value={editor.value} existing={week.changes.find((change): change is WeeklyMove => change.type === "move" && change.baseClassId === editor.value?.baseClassId)} timeSlots={snapshot.timeSlots} onSubmit={saveMove} onCancel={() => setEditor(null)} /> : editor?.mode === "cancellation" && editor.value ? <WeeklyCancellationForm value={editor.value} existing={week.changes.find((change): change is WeeklyCancellation => change.type === "cancellation" && change.baseClassId === editor.value?.baseClassId)} onSubmit={saveCancellation} onCancel={() => setEditor(null)} /> : <WeeklyExtraClassForm value={editor?.value?.status === "extra" ? week.changes.find((change): change is WeeklyExtraClass => change.type === "extra" && change.id === editor.value?.sourceId) : undefined} groups={snapshot.groups} subjects={snapshot.subjects} institutions={snapshot.institutions} timeSlots={snapshot.timeSlots} onSubmit={saveExtra} onCancel={() => setEditor(null)} />}
+      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open) { setEditor(null); setExtraDraft(undefined); if (returnFocusToExtraClassTriggerRef.current) { returnFocusToExtraClassTriggerRef.current = false; queueMicrotask(() => extraClassTriggerRef.current?.focus()); } } }}>
+        <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader><DialogTitle>{editor?.mode === "move" ? "Mover clase esta semana" : editor?.mode === "cancellation" ? "Cancelar clase esta semana" : extraDraft ? "Duplicar clase esta semana" : editor?.value ? "Editar clase extraordinaria" : "Agregar clase extraordinaria"}</DialogTitle><DialogDescription>{extraDraft ? "Elegí otro día u horario libre para guardar la copia como clase extraordinaria." : "Este cambio no modifica el horario base."}</DialogDescription></DialogHeader>
+          {editor?.mode === "move" && editor.value ? <WeeklyMoveForm value={editor.value} existing={week.changes.find((change): change is WeeklyMove => change.type === "move" && change.baseClassId === editor.value?.baseClassId)} timeSlots={snapshot.timeSlots} onSubmit={saveMove} onCancel={() => setEditor(null)} /> : editor?.mode === "cancellation" && editor.value ? <WeeklyCancellationForm value={editor.value} existing={week.changes.find((change): change is WeeklyCancellation => change.type === "cancellation" && change.baseClassId === editor.value?.baseClassId)} onSubmit={saveCancellation} onCancel={() => setEditor(null)} /> : <WeeklyExtraClassForm value={extraDraft ?? (editor?.value?.status === "extra" ? week.changes.find((change): change is WeeklyExtraClass => change.type === "extra" && change.id === editor.value?.sourceId) : undefined)} groups={snapshot.groups} subjects={snapshot.subjects} institutions={snapshot.institutions} timeSlots={snapshot.timeSlots} onSubmit={saveExtra} onCancel={() => { setEditor(null); setExtraDraft(undefined); }} />}
         </DialogContent>
       </Dialog>
 

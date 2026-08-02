@@ -1,20 +1,120 @@
 "use client";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
+
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { ColorPickerField } from "@/presentation/features/catalogs/components/color-picker-field";
 import type { Institution, StudentGroup, Subject, TimeSlot, WeeklyExtraClass } from "@/domain/schedule/types";
 import { SCHEDULE_DAYS } from "@/domain/schedule/value-objects/day-of-week";
+import { ColorPickerField } from "@/presentation/features/catalogs/components/color-picker-field";
 import { weeklyExtraClassFormSchema, type WeeklyExtraClassFormValues } from "../schedule-schemas";
 
+const shiftLabels = { morning: "Mañana", intershift: "Interturno", afternoon: "Tarde", evening: "Nocturno" } as const;
+
 export function WeeklyExtraClassForm({ value, groups, subjects, institutions, timeSlots, onSubmit, onCancel }: { value?: WeeklyExtraClass; groups: StudentGroup[]; subjects: Subject[]; institutions: Institution[]; timeSlots: TimeSlot[]; onSubmit: (data: WeeklyExtraClassFormValues) => Promise<boolean>; onCancel: () => void }) {
- const form = useForm<WeeklyExtraClassFormValues>({ resolver: zodResolver(weeklyExtraClassFormSchema), defaultValues: { dayOfWeek: "monday", timeSlotId: "", groupId: "", subjectId: "", institutionId: "", color: "", notes: "" }, mode: "onBlur" });
- useEffect(() => form.reset(value ? { dayOfWeek: value.dayOfWeek, timeSlotId: value.timeSlotId, groupId: value.groupId, subjectId: value.subjectId, institutionId: value.institutionId, color: value.color ?? "", notes: value.notes ?? "" } : { dayOfWeek: "monday", timeSlotId: timeSlots[0]?.id ?? "", groupId: groups[0]?.id ?? "", subjectId: subjects[0]?.id ?? "", institutionId: institutions[0]?.id ?? "", color: "", notes: "" }), [value, groups, subjects, institutions, timeSlots, form]);
- const groupId = useWatch({ control: form.control, name: "groupId" }); const subjectId = useWatch({ control: form.control, name: "subjectId" }); const institutionId = useWatch({ control: form.control, name: "institutionId" }); const color = useWatch({ control: form.control, name: "color" }); const group = groups.find((item) => item.id === groupId); const subject = subjects.find((item) => item.id === subjectId); const institution = institutions.find((item) => item.id === institutionId);
- const error = (key: keyof WeeklyExtraClassFormValues) => form.formState.errors[key]?.message;
- const slotLabel = (item: TimeSlot) => `${({ morning: "Mañana", intershift: "Interturno", afternoon: "Tarde", evening: "Nocturno" }[item.shift])} · ${item.periodLabel} · ${item.startTime} a ${item.endTime}`;
- return <form className="grid gap-4" onSubmit={form.handleSubmit(async (data) => { await onSubmit(data); })}><p className="text-sm text-muted-foreground">Esta clase existirá solo en la semana seleccionada.</p><Select label="Día" id="extra-day" error={error("dayOfWeek")} register={form.register("dayOfWeek")}>{SCHEDULE_DAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}</Select><Select label="Franja" id="extra-slot" error={error("timeSlotId")} register={form.register("timeSlotId")}>{timeSlots.filter((item) => item.active).sort((a, b) => a.order - b.order).map((item) => <option key={item.id} value={item.id}>{slotLabel(item)}</option>)}</Select><Select label="Grupo" id="extra-group" error={error("groupId")} register={form.register("groupId")}>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select><Select label="Materia" id="extra-subject" error={error("subjectId")} register={form.register("subjectId")}>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select><Select label="Institución" id="extra-institution" error={error("institutionId")} register={form.register("institutionId")}>{institutions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select><ColorPickerField value={color ?? ""} onChange={(next) => form.setValue("color", next, { shouldValidate: true })} error={error("color")} inheritedFrom={group?.color ? "el grupo" : subject?.color ? "la materia" : institution?.color ? "la institución" : "el sistema"} /><div className="grid gap-2"><Label htmlFor="extra-notes">Notas</Label><textarea id="extra-notes" className="min-h-24 rounded-md border bg-background p-3" {...form.register("notes")} /></div><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button><Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Guardando…" : "Guardar clase"}</Button></div></form>;
+  const initialSlot = timeSlots[0];
+  const form = useForm<WeeklyExtraClassFormValues>({
+    resolver: zodResolver(weeklyExtraClassFormSchema),
+    defaultValues: {
+      dayOfWeek: "monday",
+      timeSlotId: "",
+      startTime: initialSlot?.startTime ?? "08:00",
+      endTime: initialSlot?.endTime ?? "08:45",
+      groupId: "",
+      subjectId: "",
+      institutionId: "",
+      color: "",
+      notes: "",
+    },
+    mode: "onBlur",
+  });
+  useEffect(() => {
+    const slot = timeSlots.find((item) => item.id === value?.timeSlotId) ?? timeSlots[0];
+    form.reset(value ? {
+      dayOfWeek: value.dayOfWeek,
+      timeSlotId: value.timeSlotId,
+      startTime: value.startTime ?? slot?.startTime ?? "08:00",
+      endTime: value.endTime ?? slot?.endTime ?? "08:45",
+      groupId: value.groupId,
+      subjectId: value.subjectId,
+      institutionId: value.institutionId,
+      color: value.color ?? "",
+      notes: value.notes ?? "",
+    } : {
+      dayOfWeek: "monday",
+      timeSlotId: slot?.id ?? "",
+      startTime: slot?.startTime ?? "08:00",
+      endTime: slot?.endTime ?? "08:45",
+      groupId: groups[0]?.id ?? "",
+      subjectId: subjects[0]?.id ?? "",
+      institutionId: institutions[0]?.id ?? "",
+      color: "",
+      notes: "",
+    });
+  }, [value, groups, subjects, institutions, timeSlots, form]);
+
+  const groupId = useWatch({ control: form.control, name: "groupId" });
+  const subjectId = useWatch({ control: form.control, name: "subjectId" });
+  const institutionId = useWatch({ control: form.control, name: "institutionId" });
+  const color = useWatch({ control: form.control, name: "color" });
+  const group = groups.find((item) => item.id === groupId);
+  const subject = subjects.find((item) => item.id === subjectId);
+  const institution = institutions.find((item) => item.id === institutionId);
+  const slotRegistration = form.register("timeSlotId");
+  const error = (key: keyof WeeklyExtraClassFormValues) => form.formState.errors[key]?.message;
+
+  return (
+    <form className="grid gap-4" noValidate onSubmit={form.handleSubmit(async (data) => { await onSubmit(data); })}>
+      <p className="text-sm text-muted-foreground">Esta clase existirá solo en la semana seleccionada.</p>
+      <Select label="Día" id="extra-day" error={error("dayOfWeek")} registration={form.register("dayOfWeek")}>
+        {SCHEDULE_DAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
+      </Select>
+      <Field label="Franja" id="extra-slot" error={error("timeSlotId")}>
+        <select
+          id="extra-slot"
+          className="min-h-11 rounded-md border bg-background px-3"
+          {...slotRegistration}
+          onChange={(event) => {
+            void slotRegistration.onChange(event);
+            const slot = timeSlots.find((item) => item.id === event.target.value);
+            if (slot) {
+              form.setValue("startTime", slot.startTime, { shouldValidate: true });
+              form.setValue("endTime", slot.endTime, { shouldValidate: true });
+            }
+          }}
+        >
+          {timeSlots.filter((item) => item.active).sort((a, b) => a.order - b.order).map((item) => <option key={item.id} value={item.id}>{shiftLabels[item.shift]} · {item.periodLabel} · {item.startTime} a {item.endTime}</option>)}
+        </select>
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Hora de inicio" id="extra-start" error={error("startTime")}>
+          <input id="extra-start" type="time" step="600" className="min-h-11 rounded-md border bg-background px-3" {...form.register("startTime")} />
+        </Field>
+        <Field label="Hora de finalización" id="extra-end" error={error("endTime")}>
+          <input id="extra-end" type="time" step="600" className="min-h-11 rounded-md border bg-background px-3" {...form.register("endTime")} />
+        </Field>
+      </div>
+      <Select label="Grupo" id="extra-group" error={error("groupId")} registration={form.register("groupId")}>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
+      <Select label="Materia" id="extra-subject" error={error("subjectId")} registration={form.register("subjectId")}>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
+      <Select label="Institución" id="extra-institution" error={error("institutionId")} registration={form.register("institutionId")}>{institutions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
+      <ColorPickerField value={color ?? ""} onChange={(next) => form.setValue("color", next, { shouldValidate: true })} error={error("color")} inheritedFrom={group?.color ? "el grupo" : subject?.color ? "la materia" : institution?.color ? "la institución" : "el sistema"} />
+      <Field label="Notas" id="extra-notes">
+        <textarea id="extra-notes" className="min-h-24 rounded-md border bg-background p-3" {...form.register("notes")} />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
+        <Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Guardando…" : "Guardar clase"}</Button>
+      </div>
+    </form>
+  );
 }
-function Select({ label, id, error, register, children }: { label: string; id: string; error?: string; register: ReturnType<ReturnType<typeof useForm>["register"]>; children: React.ReactNode }) { return <div className="grid gap-2"><Label htmlFor={id}>{label}</Label><select id={id} className="min-h-11 rounded-md border bg-background px-3" {...register}>{children}</select>{error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}</div>; }
+
+function Field({ label, id, error, children }: { label: string; id: string; error?: string; children: React.ReactNode }) {
+  return <div className="grid gap-2"><Label htmlFor={id}>{label}</Label>{children}{error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}</div>;
+}
+
+function Select({ label, id, error, registration, children }: { label: string; id: string; error?: string; registration: ReturnType<ReturnType<typeof useForm>["register"]>; children: React.ReactNode }) {
+  return <Field label={label} id={id} error={error}><select id={id} className="min-h-11 rounded-md border bg-background px-3" {...registration}>{children}</select></Field>;
+}

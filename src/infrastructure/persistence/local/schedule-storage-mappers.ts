@@ -16,6 +16,7 @@ import type {
 } from "@/domain/schedule/types";
 import { isDayOfWeek } from "@/domain/schedule/value-objects/day-of-week";
 import { parseLocalTime } from "@/domain/schedule/value-objects/local-time";
+import { createTimeRange } from "@/domain/schedule/value-objects/time-range";
 import { normalizeWeekStart } from "@/domain/schedule/value-objects/week-start";
 import type { TimeSlot } from "@/domain/schedule/types";
 
@@ -161,6 +162,27 @@ function optionalFields(value: { color?: string; notes?: string }) {
   };
 }
 
+function optionalTimeRange(
+  record: UnknownRecord,
+  startKey: string,
+  endKey: string,
+  label: string,
+) {
+  const start = optionalString(record, startKey, label);
+  const end = optionalString(record, endKey, label);
+  if (start === undefined && end === undefined) return {};
+  if (start === undefined || end === undefined) {
+    throw new PersistedScheduleDataError(
+      `${label}.${startKey} y ${label}.${endKey} deben guardarse juntos.`,
+    );
+  }
+  const range = createTimeRange(start, end);
+  if (!range.ok) {
+    throw new PersistedScheduleDataError(`${label} contiene un rango horario inválido.`);
+  }
+  return { [startKey]: range.value.start, [endKey]: range.value.end };
+}
+
 export function toBaseClassRecord(value: BaseClass): BaseClassRecord {
   const { color, notes, ...required } = value;
   return { ...required, ...optionalFields({ color, notes }) };
@@ -176,6 +198,7 @@ export function fromBaseClassRecord(value: unknown): BaseClass {
     institutionId: brandId(requiredString(record, "institutionId", "ClaseBase")),
     dayOfWeek: requiredDay(record, "dayOfWeek", "ClaseBase"),
     timeSlotId: brandId(requiredString(record, "timeSlotId", "ClaseBase")),
+    ...optionalTimeRange(record, "startTime", "endTime", "ClaseBase"),
     createdAt: requiredString(record, "createdAt", "ClaseBase"),
     updatedAt: requiredString(record, "updatedAt", "ClaseBase"),
     ...optionalFields({
@@ -240,6 +263,7 @@ function fromWeeklyMoveRecord(record: UnknownRecord): WeeklyMove {
     baseClassId: brandId(requiredString(record, "baseClassId", "MovimientoSemanal")),
     targetDayOfWeek: requiredDay(record, "targetDayOfWeek", "MovimientoSemanal"),
     targetTimeSlotId: brandId(requiredString(record, "targetTimeSlotId", "MovimientoSemanal")),
+    ...optionalTimeRange(record, "targetStartTime", "targetEndTime", "MovimientoSemanal"),
     createdAt: requiredString(record, "createdAt", "MovimientoSemanal"),
     updatedAt: requiredString(record, "updatedAt", "MovimientoSemanal"),
     ...(optionalString(record, "notes", "MovimientoSemanal") === undefined ? {} : { notes: optionalString(record, "notes", "MovimientoSemanal") }),
@@ -269,6 +293,7 @@ function fromWeeklyExtraClassRecord(record: UnknownRecord): WeeklyExtraClass {
     institutionId: brandId(requiredString(record, "institutionId", "ClaseExtraordinaria")),
     dayOfWeek: requiredDay(record, "dayOfWeek", "ClaseExtraordinaria"),
     timeSlotId: brandId(requiredString(record, "timeSlotId", "ClaseExtraordinaria")),
+    ...optionalTimeRange(record, "startTime", "endTime", "ClaseExtraordinaria"),
     createdAt: requiredString(record, "createdAt", "ClaseExtraordinaria"),
     updatedAt: requiredString(record, "updatedAt", "ClaseExtraordinaria"),
     ...optionalFields({

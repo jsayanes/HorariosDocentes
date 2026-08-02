@@ -1,0 +1,16 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { readSupabasePublicEnvironment } from "./supabase-env";
+
+/** Crea el cliente sólo cuando el modo nube lo solicite; no abre conexión al importarse. */
+let browserClient: SupabaseClient | null = null;
+
+export function createBrowserSupabaseClient(): SupabaseClient {
+  if (browserClient) return browserClient;
+  const environment = readSupabasePublicEnvironment({
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  });
+  if (!environment) throw new Error("La configuración pública de Supabase no está disponible.");
+  browserClient = createClient(environment.url, environment.anonKey);
+  return browserClient;
+}

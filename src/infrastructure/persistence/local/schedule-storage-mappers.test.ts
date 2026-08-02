@@ -33,6 +33,16 @@ describe("mapeadores de persistencia local", () => {
     expect(fromTimeSlotRecord(jsonRoundTrip(toTimeSlotRecord(timeSlot)))).toEqual(timeSlot);
   });
 
+  it("conserva intervalos exactos opcionales de clases y cambios", () => {
+    const snapshot = fixture();
+    const base = { ...snapshot.baseClasses[0], startTime: snapshot.timeSlots[0].startTime, endTime: snapshot.timeSlots[1].endTime };
+    const move = snapshot.weeklyChanges.find((item) => item.type === "move");
+    if (!move) throw new Error("Fixture sin movimiento.");
+    const exactMove = { ...move, targetStartTime: snapshot.timeSlots[4].startTime, targetEndTime: snapshot.timeSlots[5].endTime };
+    expect(fromBaseClassRecord(jsonRoundTrip(toBaseClassRecord(base)))).toEqual(base);
+    expect(fromWeeklyChangeRecord(jsonRoundTrip(toWeeklyChangeRecord(exactMove)))).toEqual(exactMove);
+  });
+
   it.each(["move", "cancellation", "extra"] as const)("conserva todos los campos del cambio semanal %s", (type) => {
     const change = fixture().weeklyChanges.find((item) => item.type === type);
     if (!change) throw new Error("Fixture sin cambio semanal esperado.");
