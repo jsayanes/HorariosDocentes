@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "coverage/**",
+    // Artefactos generados por Gradle/Xcode: no son fuente TypeScript del sitio.
+    "android/**",
+    "ios/**",
     "next-env.d.ts",
   ]),
 ]);

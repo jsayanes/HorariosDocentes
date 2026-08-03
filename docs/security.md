@@ -21,6 +21,21 @@ entre los modos.
   descifrarse se rechaza completo; la aplicacion no presenta colecciones ni
   snapshots parciales.
 
+## Vista pública de consulta
+
+La portada muestra una proyección local de solo lectura del horario efectivo
+sin pedir contraseña ni cargar la sesión de edición. Para poder consultarla
+después de cerrar la aplicación, esa proyección se conserva deliberadamente en
+el almacenamiento local del navegador y no contiene contraseña, claves ni
+envelopes cifrados.
+
+La proyección se actualiza al desbloquear y guardar cambios. Por la misma
+razón, un horario local ya existente debe desbloquearse una vez después de esta
+actualización para publicar su vista de consulta actual. Borrar los datos del
+navegador elimina también esa vista. No confunda esta modalidad de consulta
+con una protección de confidencialidad del horario: la edición, los catálogos y
+los datos cifrados siguen exigiendo la contraseña local.
+
 ## Modo cloud
 
 - El navegador utiliza solo `NEXT_PUBLIC_SUPABASE_URL` y

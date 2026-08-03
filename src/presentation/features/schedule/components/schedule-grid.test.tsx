@@ -114,6 +114,19 @@ describe("ScheduleGrid", () => {
     expect(screen.queryByText("18:15–19:00")).not.toBeInTheDocument();
   });
 
+  it("puede ocupar el alto disponible para la consulta pública sin cambiar la escala continua", () => {
+    const snapshot = createInitialScheduleSnapshot();
+    const week = buildEffectiveWeek({ ...snapshot, weeklyChanges: [] }, DEMO_WEEK_START);
+    if (!week.ok) throw week.error;
+
+    render(<ScheduleGrid classes={[week.value.classes[0]]} timeSlots={snapshot.timeSlots} hideUnusedTimeSlots fillAvailableHeight />);
+
+    const grid = screen.getByLabelText("Grilla semanal, desplazable horizontalmente");
+    expect(grid).toHaveAttribute("data-fill-available-height", "true");
+    expect(grid).toHaveClass("h-full");
+    expect(grid).toHaveAttribute("data-time-scale", "continuous");
+  });
+
   it("posiciona por horas exactas y ofrece asas accesibles en pasos de diez minutos", async () => {
     const user = userEvent.setup();
     const snapshot = createInitialScheduleSnapshot();

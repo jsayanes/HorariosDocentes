@@ -1,0 +1,4 @@
+# Los proyectos nativos se compilan localmente o en CI móvil; no forman parte de la web Next.js.
+android/
+ios/
+mobile-shell/

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { scheduleApplication } from "@/config/prototype-composition";
@@ -30,6 +31,7 @@ import type { BaseClassFormValues } from "@/presentation/features/schedule/sched
 import { usePrototypeData } from "@/presentation/providers/prototype-data-provider";
 
 export function BaseSchedule() {
+  const router = useRouter();
   const { snapshot, loading, error, refresh } = usePrototypeData();
   const [yearId, setYearId] = useState("");
   const [baseWeek, setBaseWeek] = useState<EffectiveWeek | null>(null);
@@ -201,7 +203,11 @@ export function BaseSchedule() {
   }
 
   if (loading) return <FeedbackState kind="loading" />;
-  if (error || !snapshot || !baseWeek) return <FeedbackState kind="error" onRetry={() => void refresh()} />;
+  if (error || !snapshot) return <FeedbackState kind="error" onRetry={() => void refresh()} />;
+  if (snapshot.academicYears.length === 0) {
+    return <div className="space-y-7 pb-8"><PageHeader title="Horario base" description="Empezá creando los datos de tu primera clase." /><section className="rounded-2xl border border-dashed bg-muted/30 p-8 text-center"><h2 className="text-lg font-semibold">Todavía no hay clases para organizar</h2><p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">Completá un recorrido corto con tu institución, materia, grupo y primera clase. Las franjas horarias ya están preparadas.</p><Button className="mt-5" onClick={() => router.push("/comenzar")}><Plus aria-hidden="true" />Crear mi primera clase</Button></section></div>;
+  }
+  if (!baseWeek) return <FeedbackState kind="loading" />;
 
   return (
     <div className="space-y-7 pb-8">
@@ -225,7 +231,7 @@ export function BaseSchedule() {
       <ScheduleGrid
         classes={baseWeek.classes}
         timeSlots={snapshot.timeSlots}
-        hideUnusedTimeSlots
+        hideUnusedTimeSlots={false}
         activeDays={gridSettings.activeDays}
         onEdit={(value) => {
           const base = snapshot.baseClasses.find((item) => item.id === value.baseClassId);
@@ -243,7 +249,7 @@ export function BaseSchedule() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader><DialogTitle>{editing ? "Editar clase base" : duplicateSource ? "Duplicar clase base" : "Agregar clase base"}</DialogTitle><DialogDescription>{duplicateSource ? "Elegí otro día u horario libre antes de guardar la copia." : "La validación impide solapamientos reales del mismo día y permite horarios consecutivos."}</DialogDescription></DialogHeader>
-          <BaseClassForm value={editing ?? duplicateSource} academicYears={snapshot.academicYears} groups={snapshot.groups} subjects={snapshot.subjects} institutions={snapshot.institutions} timeSlots={snapshot.timeSlots} onSubmit={save} onCancel={() => { setFormOpen(false); setDuplicateSource(null); }} />
+          <BaseClassForm value={editing ?? duplicateSource} academicYears={snapshot.academicYears} groups={snapshot.groups} subjects={snapshot.subjects} institutions={snapshot.institutions} locations={snapshot.locations} timeSlots={snapshot.timeSlots} onSubmit={save} onCatalogChanged={refresh} onCancel={() => { setFormOpen(false); setDuplicateSource(null); }} />
         </DialogContent>
       </Dialog>
 

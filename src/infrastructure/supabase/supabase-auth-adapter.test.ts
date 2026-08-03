@@ -1,3 +1,4 @@
+/** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
 import { CloudAuthenticationError, SupabaseAuthAdapter, type SupabaseAuthClient } from "./supabase-auth-adapter";
 
@@ -9,6 +10,7 @@ function createClient(): SupabaseAuthClient & { unsubscribe: ReturnType<typeof v
     auth: {
       getUser: vi.fn().mockResolvedValue({ data: { user: null }, error: null }),
       signInWithPassword: vi.fn().mockResolvedValue({ data: { user }, error: null }),
+      signInWithOAuth: vi.fn().mockResolvedValue({ data: { url: "https://provider.example.test" }, error: null }),
       signUp: vi.fn().mockResolvedValue({ data: { user: null }, error: null }),
       signOut: vi.fn().mockResolvedValue({ error: null }),
       onAuthStateChange: vi.fn().mockReturnValue({ data: { subscription: { unsubscribe } } }),
@@ -41,6 +43,21 @@ describe("SupabaseAuthAdapter", () => {
     await expect(auth.signUp("a@example.test", "secreto")).resolves.toBeNull();
     client.auth.signUp = vi.fn().mockResolvedValue({ data: { user }, error: null });
     await expect(auth.signUp("a@example.test", "secreto")).resolves.toEqual(user);
+  });
+
+  it("redirige a Google y GitHub sin exponer ni persistir credenciales", async () => {
+    const client = createClient();
+    const auth = new SupabaseAuthAdapter(client);
+    await auth.signInWithProvider("google");
+    await auth.signInWithProvider("github");
+    expect(client.auth.signInWithOAuth).toHaveBeenNthCalledWith(1, {
+      provider: "google",
+      options: { redirectTo: window.location.origin },
+    });
+    expect(client.auth.signInWithOAuth).toHaveBeenNthCalledWith(2, {
+      provider: "github",
+      options: { redirectTo: window.location.origin },
+    });
   });
 
   it("realiza logout y normaliza su fallo", async () => {

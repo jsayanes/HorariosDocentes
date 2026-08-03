@@ -59,7 +59,7 @@ export function SchedulePlanner() {
   const [dndAnnouncement, setDndAnnouncement] = useState("");
   const draggedSourceRef = useRef<EffectiveClass | null>(null);
   const lastDndDestinationIdRef = useRef<string | null>(null);
-  const { snapshot, loading, error, refresh } = usePrototypeData();
+  const { snapshot, loading, error, refresh, savePublicActiveDays } = usePrototypeData();
   const [weekStart, setWeekStart] = useState(() => getWeekStart(new Date()));
   const [week, setWeek] = useState<EffectiveWeek | null>(null);
   const [weekLoading, setWeekLoading] = useState(true);
@@ -117,6 +117,7 @@ export function SchedulePlanner() {
         return;
       }
       setGridSettings(result.value);
+      savePublicActiveDays(result.value.activeDays);
       toast.success("Días visibles guardados.");
     } finally {
       setSavingVisibleDays(false);
@@ -396,7 +397,7 @@ export function SchedulePlanner() {
         )}
       />
       <Card className="border-0 shadow-card">
-        <CardHeader className="border-b">
+        <CardHeader className="sticky top-16 z-20 border-b bg-card/95 backdrop-blur-xl">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div><CardTitle>{getWeekRangeLabel(weekStart)}</CardTitle><CardDescription>{week.classes.length} clases visibles · {changeCount} cambios temporales</CardDescription></div>
             <div className="flex flex-wrap gap-2">

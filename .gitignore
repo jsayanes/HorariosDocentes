@@ -45,3 +45,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+# Proyección de consulta LAN generada en el equipo anfitrión.
+.local-data/
+
+# Artefactos de compilación nativos: se conserva el proyecto Capacitor, no sus binarios temporales.
+/android/.gradle/
+/android/build/
+/android/app/build/
+/ios/DerivedData/
+
+.vercel
+.env*

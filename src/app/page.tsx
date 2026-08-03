@@ -1,5 +1,8 @@
-import { Dashboard } from "@/presentation/features/dashboard/dashboard";
+import { PublicSchedule } from "@/presentation/features/schedule/public-schedule";
+import { connection } from "next/server";
 
-export default function Home() {
-  return <Dashboard />;
+export default async function Home() {
+  await connection();
+
+  return <PublicSchedule />;
 }

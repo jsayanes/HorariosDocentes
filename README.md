@@ -87,6 +87,7 @@ Las responsabilidades y reglas de dependencia están en
 
 Están disponibles:
 
+- portada a pantalla completa con horario efectivo de solo lectura y acceso discreto a edición protegida;
 - dashboard alimentado desde la capa de aplicación;
 - grilla semanal de lunes a domingo y horario base;
 - movimientos, cancelaciones y clases extraordinarias simuladas;

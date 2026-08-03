@@ -13,6 +13,7 @@ const safeMessage = "No pudimos completar la autenticación. Revisá tus datos e
 function createPort(overrides: Partial<CloudAuthPort> = {}) {
   const port: CloudAuthPort = {
     getCurrentUser: vi.fn().mockResolvedValue(null), signIn: vi.fn().mockResolvedValue(account),
+    signInWithProvider: vi.fn().mockResolvedValue(undefined),
     signUp: vi.fn().mockResolvedValue(account), signOut: vi.fn().mockResolvedValue(undefined),
     onAuthStateChange: vi.fn().mockReturnValue(() => undefined), ...overrides,
   };
@@ -71,6 +72,24 @@ describe("CloudAuthForm", () => {
     await user.type(screen.getByLabelText("Contraseña"), "secreto");
     await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledOnce());
+  });
+
+  it("inicia la redirección segura a Google sin enviar contraseña", async () => {
+    const user = userEvent.setup();
+    const signInWithProvider = vi.fn().mockResolvedValue(undefined);
+    render(<CloudAuthForm auth={createPort({ signInWithProvider }).auth} />);
+    await screen.findByRole("heading", { name: "Iniciar sesión cloud" });
+    await user.click(screen.getByRole("button", { name: "Continuar con Google" }));
+    expect(signInWithProvider).toHaveBeenNthCalledWith(1, "google");
+  });
+
+  it("inicia la redirección segura a GitHub sin enviar contraseña", async () => {
+    const user = userEvent.setup();
+    const signInWithProvider = vi.fn().mockResolvedValue(undefined);
+    render(<CloudAuthForm auth={createPort({ signInWithProvider }).auth} />);
+    await screen.findByRole("heading", { name: "Iniciar sesión cloud" });
+    await user.click(screen.getByRole("button", { name: "Continuar con GitHub" }));
+    expect(signInWithProvider).toHaveBeenCalledWith("github");
   });
 
   it("muestra error seguro y permite reintentar", async () => {

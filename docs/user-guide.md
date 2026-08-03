@@ -12,6 +12,31 @@ Al abrir la aplicacion seleccione **Local** o **Cloud**.
 
 Cambiar de modo no transfiere datos. Use el mismo modo con el que los creo.
 
+## Consulta inicial
+
+La portada abre directamente el **Horario planificado** de la semana, sin
+menú lateral ni contraseña. Es una consulta de solo lectura: no ofrece arrastre,
+formularios ni acciones de tarjeta. Los controles de semana permiten recorrer
+la planificación sin modificarla.
+
+Al pasar el puntero por la esquina inferior derecha aparece **Editar**. En un
+dispositivo táctil también se puede activar esa zona; con teclado el control
+recibe foco normalmente. Al elegirlo se abre la edición protegida y se solicita
+la contraseña local. Después del primer desbloqueo, la portada conserva una
+proyección de consulta actualizada del horario.
+
+### Consulta desde otro equipo de la red local
+
+La portada muestra la dirección de red local, por ejemplo
+`http://192.168.68.51:3000`. Abrila desde un celular u otra computadora
+conectada a la misma Wi-Fi. Mientras el servidor local esté iniciado, la
+notebook que lo ejecuta comparte su proyección actual de consulta con esos
+dispositivos; esta vista sigue siendo de solo lectura.
+
+Después de iniciar o reiniciar `npm run dev`, abrí una vez la portada desde la
+notebook mediante `http://localhost:3000` para publicar su última proyección
+local hacia los demás dispositivos.
+
 ## Configurar catalogos y grilla
 
 Desde la navegacion lateral administre años lectivos, localidades,

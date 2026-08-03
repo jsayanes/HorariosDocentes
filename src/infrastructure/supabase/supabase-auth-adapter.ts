@@ -1,4 +1,4 @@
-import type { CloudAuthPort } from "@/application/auth/cloud-auth-port";
+import type { CloudAuthPort, CloudAuthProvider } from "@/application/auth/cloud-auth-port";
 import type { CloudAuthUser } from "@/application/auth/cloud-auth-types";
 import { createBrowserSupabaseClient } from "./supabase-client";
 import type { User } from "@supabase/supabase-js";
@@ -7,12 +7,14 @@ type SupabaseUser = Pick<User, "id" | "email">;
 type AuthFailure = { message: string } | null;
 type UserResult = { data: { user: SupabaseUser | null }; error: AuthFailure };
 type SignOutResult = { error: AuthFailure };
+type OAuthResult = { data: { url: string | null }; error: AuthFailure };
 
 /** Superficie mínima de supabase-js que necesita el adaptador. */
 export type SupabaseAuthClient = {
   auth: {
     getUser(): Promise<UserResult>;
     signInWithPassword(credentials: { email: string; password: string }): Promise<UserResult>;
+    signInWithOAuth(credentials: { provider: CloudAuthProvider; options: { redirectTo: string } }): Promise<OAuthResult>;
     signUp(credentials: { email: string; password: string }): Promise<UserResult>;
     signOut(): Promise<SignOutResult>;
     onAuthStateChange(listener: (event: string, session: { user: SupabaseUser } | null) => void): {
@@ -48,6 +50,14 @@ export class SupabaseAuthAdapter implements CloudAuthPort {
     const { data, error } = await this.client.auth.signInWithPassword({ email, password });
     if (error || !data.user) return throwSafeAuthenticationError();
     return mapUser(data.user);
+  }
+
+  async signInWithProvider(provider: CloudAuthProvider): Promise<void> {
+    const { data, error } = await this.client.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: window.location.origin },
+    });
+    if (error || !data.url) return throwSafeAuthenticationError();
   }
 
   async signUp(email: string, password: string): Promise<CloudAuthUser | null> {

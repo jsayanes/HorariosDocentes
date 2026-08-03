@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { CloudAuthService } from "@/application/auth/cloud-auth-service";
+import type { CloudAuthProvider } from "@/application/auth/cloud-auth-port";
 import type { CloudAuthState } from "@/application/auth/cloud-auth-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,12 +29,13 @@ export function CloudAuthForm({ auth, onAuthenticated, notifyOnRestore = true }:
   const [state, setState] = useState<CloudAuthState>({ status: "loading" });
   const [registerMode, setRegisterMode] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [providerLoading, setProviderLoading] = useState<CloudAuthProvider | null>(null);
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { email: "", password: "" },
     shouldFocusError: true,
   });
-  const busy = form.formState.isSubmitting || signingOut;
+  const busy = form.formState.isSubmitting || signingOut || providerLoading !== null;
 
   useEffect(() => {
     let active = true;
@@ -57,6 +59,16 @@ export function CloudAuthForm({ auth, onAuthenticated, notifyOnRestore = true }:
     setSigningOut(false);
   }
 
+  async function signInWithProvider(provider: CloudAuthProvider) {
+    setProviderLoading(provider);
+    try {
+      await service.signInWithProvider(provider);
+    } catch {
+      setState({ status: "error", message: "No pudimos completar la autenticación. Revisá tus datos e intentá de nuevo." });
+      setProviderLoading(null);
+    }
+  }
+
   if (state.status === "loading") return <p role="status" aria-live="polite">Recuperando sesión cloud…</p>;
   if (state.status === "authenticated") {
     return <section aria-label="Sesión cloud">
@@ -69,6 +81,15 @@ export function CloudAuthForm({ auth, onAuthenticated, notifyOnRestore = true }:
   const generalErrorId = "cloud-auth-general-error";
   return <form className="grid gap-4" onSubmit={(event) => { void form.handleSubmit(submit)(event); }} noValidate>
     <h1>{registerMode ? "Crear cuenta cloud" : "Iniciar sesión cloud"}</h1>
+    <div className="grid gap-2 sm:grid-cols-2" aria-label="Acceso con proveedor externo">
+      <Button type="button" variant="outline" disabled={busy} aria-busy={providerLoading === "google"} onClick={() => void signInWithProvider("google")}>
+        {providerLoading === "google" ? "Redirigiendo a Google…" : "Continuar con Google"}
+      </Button>
+      <Button type="button" variant="outline" disabled={busy} aria-busy={providerLoading === "github"} onClick={() => void signInWithProvider("github")}>
+        {providerLoading === "github" ? "Redirigiendo a GitHub…" : "Continuar con GitHub"}
+      </Button>
+    </div>
+    <p className="text-center text-xs text-muted-foreground">o usá correo y contraseña</p>
     <div>
       <Label htmlFor="cloud-email">Correo</Label>
       <Input id="cloud-email" type="email" autoComplete="email" aria-invalid={!!form.formState.errors.email}

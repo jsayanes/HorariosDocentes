@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Ban, Copy, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,8 @@ type ScheduleGridProps = {
   savingScheduleItemIds?: ReadonlySet<string>;
   activeDays?: readonly string[];
   hideUnusedTimeSlots?: boolean;
+  readOnly?: boolean;
+  fillAvailableHeight?: boolean;
 };
 
 const statusLabels = {
@@ -86,6 +88,8 @@ export function ScheduleGrid({
   savingScheduleItemIds,
   activeDays = ["monday", "tuesday", "wednesday", "thursday", "friday"],
   hideUnusedTimeSlots = false,
+  readOnly = false,
+  fillAvailableHeight = false,
 }: ScheduleGridProps) {
   const days = DAYS_OF_WEEK.filter((day) => activeDays.includes(day.value));
   const sortedSlots = [...timeSlots]
@@ -123,7 +127,25 @@ export function ScheduleGrid({
     return offset;
   };
   const timelineMinutes = timelineSegments.reduce((total, segment) => total + segment.end - segment.start, 0);
-  const timelineHeight = Math.max(96, timelineMinutes * PIXELS_PER_MINUTE);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [expandedPixelsPerMinute, setExpandedPixelsPerMinute] = useState<number | null>(null);
+  const pixelsPerMinute = fillAvailableHeight ? expandedPixelsPerMinute ?? PIXELS_PER_MINUTE : PIXELS_PER_MINUTE;
+
+  useEffect(() => {
+    if (!fillAvailableHeight || typeof ResizeObserver === "undefined") return;
+    const grid = gridRef.current;
+    if (!grid || timelineMinutes === 0) return;
+    const updateScale = () => {
+      const availableTimelineHeight = Math.max(96, grid.clientHeight - 76);
+      const next = Math.max(PIXELS_PER_MINUTE, Math.min(3.25, availableTimelineHeight / timelineMinutes));
+      setExpandedPixelsPerMinute((current) => Math.abs((current ?? PIXELS_PER_MINUTE) - next) < 0.01 ? current : next);
+    };
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, [fillAvailableHeight, timelineMinutes]);
+
+  const timelineHeight = Math.max(96, timelineMinutes * pixelsPerMinute);
   const ticks = timelineSegments.flatMap((segment) => {
     const first = Math.ceil(segment.start / GRID_STEP_MINUTES) * GRID_STEP_MINUTES;
     return Array.from(
@@ -137,7 +159,14 @@ export function ScheduleGrid({
   };
 
   return (
-    <div className="max-h-[calc(100dvh-10rem)] overflow-auto overscroll-contain rounded-2xl border bg-background" tabIndex={0} aria-label="Grilla semanal, desplazable horizontalmente" data-time-scale="continuous">
+    <div
+      ref={gridRef}
+      className={fillAvailableHeight ? "h-full overflow-auto overscroll-contain rounded-2xl border bg-background" : "max-h-[calc(100dvh-10rem)] overflow-auto overscroll-contain rounded-2xl border bg-background"}
+      tabIndex={0}
+      aria-label="Grilla semanal, desplazable horizontalmente"
+      data-time-scale="continuous"
+      data-fill-available-height={fillAvailableHeight || undefined}
+    >
       <div className="min-w-schedule-board w-full" style={boardStyle}>
         <div className="schedule-board-grid sticky top-0 z-40 border-b bg-card">
           <div className="sticky left-0 z-50 border-r bg-card p-3 text-xs font-semibold text-muted-foreground">Horario</div>
@@ -153,7 +182,7 @@ export function ScheduleGrid({
               <span
                 key={minutes}
                 className="absolute inset-x-0 -translate-y-1/2 px-2 text-right font-mono text-[0.625rem] text-muted-foreground"
-                style={{ top: compressedOffset(minutes) * PIXELS_PER_MINUTE }}
+                style={{ top: compressedOffset(minutes) * pixelsPerMinute }}
               >
                 {minutes % LABEL_STEP_MINUTES === 0 ? tickLabel(minutes) : null}
               </span>
@@ -187,9 +216,9 @@ export function ScheduleGrid({
                     timeSlot={slot}
                     className="pointer-events-none inset-x-0 rounded-sm border-y border-transparent p-1 data-[drop-active=true]:bg-primary/10"
                     style={{
-                      top: compressedOffset(cellStart) * PIXELS_PER_MINUTE,
-                      height: Math.max(24, (compressedOffset(cellEnd) - compressedOffset(cellStart)) * PIXELS_PER_MINUTE),
-                      backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${GRID_STEP_MINUTES * PIXELS_PER_MINUTE - 1}px, color-mix(in srgb, var(--border) 75%, transparent) ${GRID_STEP_MINUTES * PIXELS_PER_MINUTE - 1}px, color-mix(in srgb, var(--border) 75%, transparent) ${GRID_STEP_MINUTES * PIXELS_PER_MINUTE}px)`,
+                      top: compressedOffset(cellStart) * pixelsPerMinute,
+                      height: Math.max(24, (compressedOffset(cellEnd) - compressedOffset(cellStart)) * pixelsPerMinute),
+                      backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${GRID_STEP_MINUTES * pixelsPerMinute - 1}px, color-mix(in srgb, var(--border) 75%, transparent) ${GRID_STEP_MINUTES * pixelsPerMinute - 1}px, color-mix(in srgb, var(--border) 75%, transparent) ${GRID_STEP_MINUTES * pixelsPerMinute}px)`,
                     }}
                   >
                     {cellClasses.map((item) => {
@@ -204,9 +233,9 @@ export function ScheduleGrid({
                           value={item}
                           className="schedule-card group/schedule-card pointer-events-auto absolute inset-x-1 z-10 overflow-hidden rounded-xl border px-2 py-2 shadow-sm ring-1 ring-black/5 transition-[box-shadow,transform] hover:z-20 hover:shadow-md focus-within:z-20 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1"
                           style={{
-                            top: (compressedOffset(itemStart) - compressedOffset(cellStart)) * PIXELS_PER_MINUTE,
+                            top: (compressedOffset(itemStart) - compressedOffset(cellStart)) * pixelsPerMinute,
                             minHeight: 58,
-                            height: Math.max(58, (compressedOffset(itemEnd) - compressedOffset(itemStart)) * PIXELS_PER_MINUTE),
+                            height: Math.max(58, (compressedOffset(itemEnd) - compressedOffset(itemStart)) * pixelsPerMinute),
                             backgroundColor: palette.surface,
                             borderColor: "rgba(0, 0, 0, 0.38)",
                             boxShadow: `inset 4px 0 0 ${palette.accent}`,
@@ -215,6 +244,7 @@ export function ScheduleGrid({
                           density={compact ? "compact" : "regular"}
                           label={`${item.group.name}, ${item.subject.name}, ${item.institution.name}. ${statusLabels[item.status]}`}
                           saving={Boolean(savingScheduleItemIds?.has(item.baseClassId ?? item.sourceId))}
+                          disabled={readOnly}
                           onResizeStart={onResize ? (delta) => onResize(item, "start", delta) : undefined}
                           onResizeEnd={onResize ? (delta) => onResize(item, "end", delta) : undefined}
                         >

@@ -27,12 +27,12 @@ async function signIn(page: Page, user: CloudUser) {
     window.sessionStorage.setItem("planificador-docente.persistence-mode", "cloud");
     window.localStorage.clear();
   });
-  await page.goto("/");
+  await page.goto("/planificador");
   await expect(page.getByRole("heading", { name: "Iniciar sesión cloud" })).toBeVisible();
   await page.getByLabel("Correo").fill(user.email);
   await page.getByLabel("Contraseña").fill(user.password);
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
-  await expect(page.getByRole("heading", { name: /tu actividad docente/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Planificador semanal" })).toBeVisible();
 }
 
 for (const user of users) {

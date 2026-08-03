@@ -5,6 +5,7 @@ import { DEFAULT_THEME } from "@/config/colors";
 import { APP_CONFIG } from "@/config/constants";
 import { AppShell } from "@/presentation/components/layout/app-shell";
 import { AppProviders } from "@/presentation/providers/app-providers";
+import { PwaServiceWorker } from "@/presentation/providers/pwa-service-worker";
 
 import "./globals.css";
 
@@ -19,6 +20,17 @@ export const metadata: Metadata = {
     template: `%s · ${APP_CONFIG.name}`,
   },
   description: APP_CONFIG.description,
+  applicationName: APP_CONFIG.name,
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/app-icon.svg",
+    apple: "/app-icon.svg",
+  },
+  appleWebApp: {
+    capable: true,
+    title: APP_CONFIG.name,
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({
@@ -33,6 +45,7 @@ export default function RootLayout({
       className={`${geistSans.variable} antialiased`}
     >
       <body>
+        <PwaServiceWorker />
         <a
           href="#contenido-principal"
           className="sr-only z-100 min-h-11 min-w-11 bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:rounded-lg"

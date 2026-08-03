@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es-UY">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#315be8" />
+    <title>Planificador Docente</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, sans-serif; background: #f7f9fc; color: #10224a; }
+      body { display: grid; min-height: 100dvh; margin: 0; place-items: center; }
+      main { text-align: center; }
+      .mark { display: inline-grid; width: 3rem; height: 3rem; margin-bottom: 1rem; place-items: center; border-radius: 1rem; background: #315be8; color: white; font-weight: 800; }
+    </style>
+  </head>
+  <body>
+    <main aria-live="polite"><div class="mark">PD</div><p>Abriendo Planificador Docente…</p></main>
+    <script>
+      // Cada inicio nativo solicita el documento publicado actual, no una
+      // versión que el WebView haya conservado antes de volver a la app.
+      const scheduleUrl = new URL("https://horarios-docentes-six.vercel.app");
+      scheduleUrl.searchParams.set("mobile", "1");
+      scheduleUrl.searchParams.set("openedAt", String(Date.now()));
+      window.location.replace(scheduleUrl.toString());
+    </script>
+  </body>
+</html>

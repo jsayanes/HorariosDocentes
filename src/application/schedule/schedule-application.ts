@@ -29,6 +29,7 @@ import type {
 import type { WeekStart } from "@/domain/schedule/value-objects/week-start";
 import { weekStartFromDate } from "@/domain/schedule/value-objects/week-start";
 import { buildEffectiveWeek } from "@/domain/schedule/effective-week";
+import { createDefaultTimeGrid } from "@/domain/schedule/default-time-grid";
 
 import {
   createAcademicYear,
@@ -179,6 +180,18 @@ export class ScheduleApplication {
     return exists
       ? updateTimeSlot(this.dependencies.repository, input)
       : createTimeSlot(this.dependencies.repository, input);
+  }
+
+  ensureDefaultTimeGrid(): Promise<Result<TimeSlot[], DomainError>> {
+    return executeRepositoryOperation("ensureDefaultTimeGrid", async () => {
+      const snapshot = await this.dependencies.repository.getSnapshot();
+      if (snapshot.timeSlots.length > 0) return ok(snapshot.timeSlots);
+      const timeSlots = createDefaultTimeGrid(
+        () => this.dependencies.catalogIds.generate() as TimeSlotId,
+      );
+      await this.dependencies.repository.reset({ ...snapshot, timeSlots });
+      return ok(timeSlots);
+    });
   }
   deleteTimeSlot(id: TimeSlotId) { return deleteTimeSlot(this.dependencies.repository, id); }
 

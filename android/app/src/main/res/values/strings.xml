@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Planificador Docente</string>
+    <string name="title_activity_main">Planificador Docente</string>
+    <string name="package_name">uy.edu.planificadordocente</string>
+    <string name="custom_url_scheme">uy.edu.planificadordocente</string>
+</resources>

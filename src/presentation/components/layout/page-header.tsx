@@ -32,7 +32,7 @@ export function PageHeader({
         </p>
       </div>
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <div className="fixed bottom-4 right-4 z-40 flex max-w-[calc(100vw-2rem)] shrink-0 flex-wrap items-center justify-end gap-2 rounded-2xl border bg-background/95 p-2 shadow-xl backdrop-blur-xl sm:bottom-6 sm:right-6">
           {actions}
         </div>
       ) : null}

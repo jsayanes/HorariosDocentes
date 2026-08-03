@@ -29,8 +29,24 @@ describe("BaseClassForm", () => {
     expect(screen.getByText(/Materia:/)).toBeInTheDocument();
     expect(screen.getByText(/Color efectivo heredado/)).toBeInTheDocument();
     expect(screen.getByLabelText("Notas (opcionales)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nueva institución" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nueva materia" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nuevo grupo" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("abre el alta rápida de grupo sin abandonar los valores ya cargados", async () => {
+    const user = userEvent.setup();
+    render(<BaseClassForm {...props} value={null} onSubmit={vi.fn().mockResolvedValue(false)} onCancel={vi.fn()} />);
+
+    await user.selectOptions(screen.getByLabelText("Día"), "sunday");
+    await user.click(screen.getByRole("button", { name: "Nuevo grupo" }));
+
+    expect(screen.getByRole("region", { name: "Crear grupo sin salir" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Institución")).toBeInTheDocument();
+    expect(screen.getByLabelText("Materia")).toBeInTheDocument();
+    expect(screen.getByLabelText("Día")).toHaveValue("sunday");
   });
 
   it("ordena las 15 franjas por orden global y diferencia módulos repetidos por turno", () => {

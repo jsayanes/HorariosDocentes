@@ -10,6 +10,7 @@ function createPort(overrides: Partial<CloudAuthPort> = {}): CloudAuthPort {
   return {
     getCurrentUser: vi.fn().mockResolvedValue(null),
     signIn: vi.fn().mockResolvedValue(user),
+    signInWithProvider: vi.fn().mockResolvedValue(undefined),
     signUp: vi.fn().mockResolvedValue(user),
     signOut: vi.fn().mockResolvedValue(undefined),
     onAuthStateChange: vi.fn().mockReturnValue(() => undefined),

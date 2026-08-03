@@ -21,13 +21,16 @@ async function expectNoSeriousOrCriticalViolations(page: Page) {
   expect(blocking).toEqual([]);
 }
 
-test("el selector de persistencia no tiene violaciones graves de WCAG A/AA", async ({ page }) => {
+test("la consulta pública inicial no tiene violaciones graves de WCAG A/AA", async ({ page }) => {
   await page.addInitScript(() => {
     window.sessionStorage.clear();
     window.localStorage.clear();
   });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /dónde querés guardar/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Horario planificado" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Habilitar edición protegida" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: /navegación principal/i })).toHaveCount(0);
+  await expect(page.getByText(/contraseña local/i)).toHaveCount(0);
   await expectNoSeriousOrCriticalViolations(page);
 });
 

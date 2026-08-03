@@ -17,6 +17,7 @@ type Props = {
   label: string;
   density?: "compact" | "regular";
   saving?: boolean;
+  disabled?: boolean;
   onResizeStart?: (deltaMinutes: number) => void;
   onResizeEnd?: (deltaMinutes: number) => void;
   children: ReactNode;
@@ -30,11 +31,12 @@ export function DraggableScheduleCard({
   density = "regular",
   children,
   saving = false,
+  disabled = false,
   onResizeStart,
   onResizeEnd,
 }: Props) {
   const draggableId = encodeScheduleDraggableId({ kind: value.status, id: value.id });
-  const movable = draggableId !== null && !saving;
+  const movable = draggableId !== null && !saving && !disabled;
   const {
     attributes,
     listeners,
