@@ -117,7 +117,7 @@ La vista semanal debe incluir el botón **Restaurar semana**.
 - **Vitest** para pruebas unitarias.
 - **React Testing Library** y `@testing-library/user-event` para componentes.
 - **Playwright** para pruebas de extremo a extremo.
-- **Oracle Cloud Free VM Ubuntu**, **Node.js**, **PM2**, **systemd**, **Nginx** y **Certbot** para producción.
+- **Vercel Hobby + Supabase Free** como despliegue principal de producción. **Oracle Cloud Free VM Ubuntu**, **Node.js**, **PM2**, **systemd**, **Nginx** y **Certbot** quedan documentados como alternativa de autohospedaje, no como requisito para publicar el producto.
 
 Usar versiones estables actuales compatibles entre sí. Fijar la versión de Node.js en `package.json` mediante `engines` y en un archivo `.nvmrc`; para el despliegue definido aquí, usar Node.js 24 LTS.
 
@@ -552,10 +552,11 @@ Criterio: dos usuarios autenticados no pueden acceder a datos ajenos, ni siquier
 
 ### Fase 8 — Producción
 
-- Configurar `output: "standalone"`.
-- Documentar variables de entorno.
-- Desplegar en Oracle Cloud Free.
-- Configurar PM2/systemd, Nginx, HTTPS, logs, reinicio y actualización.
+- Configurar el proyecto de Vercel conectado a la rama de producción.
+- Documentar variables de entorno públicas de Supabase y las URL de redirección de Auth.
+- Desplegar en Vercel Hobby con HTTPS administrado por la plataforma.
+- Verificar publicación, rollback, Auth, RLS y la consulta pública de horarios.
+- Conservar `output: "standalone"`, PM2/systemd, Nginx y Certbot únicamente para el camino opcional de autohospedaje en Oracle.
 
 ## 10. Testing
 
@@ -630,7 +631,76 @@ npm run build
 
 No desplegar si falla cualquiera de estos comandos.
 
-## 11. Despliegue en Oracle Cloud Free
+## 11. Despliegue principal en Vercel Hobby + Supabase Free
+
+Vercel Hobby + Supabase Free es el destino principal de producción. No se
+requiere una VM, PM2, Nginx, puertos públicos ni Certbot para este camino:
+Vercel construye y sirve Next.js por HTTPS y Supabase aloja Auth y Postgres.
+
+### 11.1 Preparar Supabase
+
+1. Crear el proyecto de producción de Supabase en la región más cercana a las
+   personas usuarias.
+2. Aplicar las migraciones versionadas de `supabase/migrations/` en orden; no
+   editar migraciones ya aplicadas.
+3. Configurar Supabase Auth con la URL de producción de Vercel como **Site URL**
+   y agregar las URL exactas de producción y preview permitidas en **Redirect
+   URLs**.
+4. Mantener RLS habilitado en todas las tablas propietarias de usuario. El
+   navegador usa exclusivamente la URL pública del proyecto y la clave anónima
+   pública; la clave de servicio nunca se expone ni se carga en Vercel como
+   variable `NEXT_PUBLIC_*`.
+
+### 11.2 Configurar Vercel
+
+1. Importar el repositorio Git y definir `main` como rama de producción.
+2. Confirmar que Vercel detecte Next.js y conserve los comandos del
+   `package.json`; no se necesita adaptar `next dev` ni publicar el puerto
+   3000.
+3. En **Project Settings → Environment Variables**, cargar para los ámbitos
+   **Production** y **Preview**:
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://PROYECTO.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=CLAVE_PUBLICA_ANON
+```
+
+4. No definir `SUPABASE_SERVICE_ROLE_KEY` en el frontend, en variables
+   `NEXT_PUBLIC_*`, ni en el repositorio.
+5. Desplegar desde `main` o ejecutar un despliegue de producción desde la CLI
+   autenticada. Cada push validado a la rama de producción debe producir un
+   despliegue HTTPS nuevo.
+
+### 11.3 Verificación y operación
+
+Antes de promover un cambio, ejecutar desde un checkout limpio:
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm run test:run
+npm run test:e2e
+npm run build
+```
+
+Después del despliegue, comprobar en la URL HTTPS de Vercel:
+
+- consulta pública del horario desde una sesión sin autenticar;
+- inicio de sesión de la persona propietaria y edición protegida;
+- persistencia en Supabase tras recargar y desde otro dispositivo;
+- aislamiento RLS entre dos cuentas de prueba;
+- ausencia de secretos en el bundle y en las variables públicas.
+
+Para recuperar una versión anterior, promover desde Vercel el despliegue
+previamente sano. Las migraciones de Supabase son progresivas: no se revierten
+eliminando SQL ya aplicado; se publica una nueva migración correctiva.
+
+La cuota y las políticas de Vercel Hobby y Supabase Free pueden cambiar. Se
+deben revisar sus límites de uso, suspensión por inactividad y restricciones
+comerciales antes de un uso masivo o de pago.
+
+## 12. Alternativa opcional: Oracle Cloud Free
 
 Los ejemplos usan:
 
@@ -642,7 +712,7 @@ Los ejemplos usan:
 
 Reemplazar el dominio y la URL Git por valores reales.
 
-### 11.1 Crear la VM y abrir puertos
+### 12.1 Crear la VM y abrir puertos
 
 1. En Oracle Cloud, crear una instancia Ubuntu Always Free/Free Tier, preferentemente Ampere A1 si está disponible.
 2. Asociar una IP pública reservada.
@@ -657,7 +727,7 @@ Reemplazar el dominio y la URL Git por valores reales.
 ssh -i /ruta/a/la/clave.key ubuntu@IP_PUBLICA
 ```
 
-### 11.2 Preparar Ubuntu y Node.js 24 LTS
+### 12.2 Preparar Ubuntu y Node.js 24 LTS
 
 ```bash
 sudo apt update
@@ -680,7 +750,7 @@ sudo mkdir -p /var/www/planificador-docente
 sudo chown -R deploy:deploy /var/www/planificador-docente
 ```
 
-### 11.3 Clonar y configurar
+### 12.3 Clonar y configurar
 
 ```bash
 sudo -u deploy git clone https://github.com/ORGANIZACION/REPOSITORIO.git /var/www/planificador-docente
@@ -705,7 +775,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=CLAVE_PUBLICA_ANON
 
 No guardar `SUPABASE_SERVICE_ROLE_KEY` en variables públicas ni en el bundle.
 
-### 11.4 Generar el artefacto standalone
+### 12.4 Generar el artefacto standalone
 
 En `next.config.ts`:
 
@@ -752,7 +822,7 @@ sudo -u deploy cp -a /var/www/planificador-docente/.next/static /var/www/planifi
 
 Si el proyecto todavía no tiene `public/`, omitir únicamente el primer `cp`.
 
-### 11.5 PM2 y systemd
+### 12.5 PM2 y systemd
 
 Instalar PM2:
 
@@ -803,7 +873,7 @@ sudo systemctl status pm2-deploy --no-pager
 curl -I http://127.0.0.1:3000
 ```
 
-### 11.6 Nginx
+### 12.6 Nginx
 
 Crear `/etc/nginx/sites-available/planificador-docente`:
 
@@ -841,7 +911,7 @@ sudo systemctl reload nginx
 curl -I http://planificador.example.com
 ```
 
-### 11.7 Firewall y HTTPS con Certbot
+### 12.7 Firewall y HTTPS con Certbot
 
 Abrir SSH antes de habilitar UFW:
 
@@ -873,7 +943,7 @@ curl -I https://planificador.example.com
 
 Abrir la URL en un navegador y comprobar inicio de sesión, modo local, carga de la grilla, arrastre válido, bloqueo por solapamiento y restauración.
 
-### 11.8 Actualización de producción
+### 12.8 Actualización de producción
 
 Antes de actualizar, comprobar que el árbol de trabajo del servidor esté limpio. Luego:
 
@@ -908,7 +978,7 @@ journalctl -u pm2-deploy -n 200 --no-pager
 sudo tail -n 200 /var/log/nginx/error.log
 ```
 
-## 12. Definición de terminado
+## 13. Definición de terminado
 
 Una funcionalidad solo está terminada cuando:
 
@@ -920,4 +990,4 @@ Una funcionalidad solo está terminada cuando:
 - No incorpora traslados, distancias ni fechas de vigencia.
 - No expone secretos ni permite acceso entre usuarios en Supabase.
 
-Para el producto completo, deben estar comprobados los dos modos de persistencia, el bloqueo por solapamiento, la restauración de semana y el despliegue HTTPS en Oracle Cloud Free.
+Para el producto completo, deben estar comprobados los dos modos de persistencia, el bloqueo por solapamiento, la restauración de semana y el despliegue HTTPS en Vercel Hobby con Supabase Free y RLS. Oracle Cloud Free queda como alternativa opcional de autohospedaje.

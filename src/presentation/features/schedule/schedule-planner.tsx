@@ -30,6 +30,7 @@ import { ScheduleDndContext, type ScheduleMoveRequest } from "@/presentation/fea
 import { decodeScheduleDroppableId } from "@/presentation/features/schedule/dnd/schedule-dnd-ids";
 import { buildDragCancelAnnouncement, buildDragOverAnnouncement, buildDragStartAnnouncement, buildIgnoredAnnouncement, buildOverlapAnnouncement, buildRepositoryErrorAnnouncement, buildSavingAnnouncement, buildSuccessAnnouncement, buildOutsideAnnouncement } from "@/presentation/features/schedule/dnd/schedule-dnd-announcements";
 import { ScheduleDndDebugPanel, type ScheduleDndDebugState } from "@/presentation/features/schedule/dnd/schedule-dnd-debug-panel";
+import { ScheduleShareDialog } from "@/presentation/features/sharing/schedule-share-dialog";
 import { WeeklyMoveForm } from "@/presentation/features/schedule/components/weekly-move-form";
 import { WeeklyCancellationForm } from "@/presentation/features/schedule/components/weekly-cancellation-form";
 import { WeeklyExtraClassForm } from "@/presentation/features/schedule/components/weekly-extra-class-form";
@@ -379,7 +380,7 @@ export function SchedulePlanner() {
         eyebrow={activeYear?.name}
         title="Planificador semanal"
         description="Horario efectivo: combina la base con movimientos, cancelaciones y clases extraordinarias de la semana."
-        actions={<><Button variant="outline" onClick={() => setRestoreOpen(true)} disabled={changeCount === 0}><RotateCcw aria-hidden="true" />Restaurar semana</Button><Button ref={extraClassTriggerRef} onClick={() => { returnFocusToExtraClassTriggerRef.current = true; openEditor("extra"); }}><CalendarPlus aria-hidden="true" />Clase extraordinaria</Button></>}
+        actions={<><ScheduleShareDialog academicYear={activeYear?.year} /><Button variant="outline" onClick={() => setRestoreOpen(true)} disabled={changeCount === 0}><RotateCcw aria-hidden="true" />Restaurar semana</Button><Button ref={extraClassTriggerRef} onClick={() => { returnFocusToExtraClassTriggerRef.current = true; openEditor("extra"); }}><CalendarPlus aria-hidden="true" />Clase extraordinaria</Button></>}
       />
       <WeekendVisibilityControl
         activeDays={gridSettings.activeDays}

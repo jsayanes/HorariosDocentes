@@ -25,7 +25,7 @@ Este documento contiene el plan general aprobado para construir Planificador Doc
 | 15 — Playwright desktop, Android e iOS | Completada y verificada |
 | 16 — Accesibilidad, usabilidad y rendimiento | Completada y verificada |
 | 17 — CI, documentación y preparación de producción | Completada y verificada |
-| 18 — Despliegue principal y alternativas gratuitas | Preparada; bloqueada por infraestructura externa |
+| 18 — Despliegue principal y alternativas gratuitas | Vercel Hobby + Supabase Free aprobado como principal; cierre de verificación pendiente de puerta de calidad verde |
 | 19 en adelante | Pendientes de autorización |
 
 ## Decisiones generales
@@ -1295,63 +1295,72 @@ Crear artefacto desplegable y documentación técnica y de usuario.
   servidor standalone con `EACCES`; el artefacto y el comando reproducible se
   verificaron hasta esa restricción del sandbox.
 
-## Fase 18 — Despliegue principal y alternativas gratuitas
+## Fase 18 — Despliegue principal: Vercel Hobby + Supabase Free
 
 **Objetivo**
 
-Desplegar con HTTPS y operación reproducible.
+Desplegar con HTTPS administrado, operación reproducible y persistencia cloud
+en Supabase. Vercel Hobby + Supabase Free es el camino principal; Oracle Cloud
+Free queda como alternativa opcional de autohospedaje.
 
 **Archivos creados o modificados**
 
-- `ecosystem.config.cjs`
-- `ops/nginx/planificador-docente.conf`
-- `ops/deploy.sh`
 - `docs/deployment.md`
+- configuración del proyecto Vercel y de variables de entorno (no versionada)
+- configuración de URL y redirecciones de Supabase Auth (no versionada)
 
 **Dependencias**
 
-- Oracle Cloud Free VM Ubuntu.
-- Node.js 24.
-- PM2.
-- systemd.
-- Nginx.
-- Certbot.
+- Proyecto Vercel Hobby conectado a la rama `main`.
+- Proyecto Supabase Free con Auth, Postgres y RLS.
+- Variables públicas `NEXT_PUBLIC_SUPABASE_URL` y
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY` configuradas en Vercel para Production y
+  Preview.
+- Node.js 24 para desarrollo, CI y builds reproducibles.
 
 **Tareas**
 
-- Crear VM Ubuntu Always Free y abrir 22, 80 y 443.
-- Instalar Node, Nginx, UFW, PM2 y Certbot.
-- Compilar artefacto standalone.
-- Ejecutar Next.js bajo PM2.
-- Integrar PM2 con systemd mediante `pm2 startup` y `pm2 save` para inicio automático.
-- Tratar PM2 como administrador del proceso Node y systemd como supervisor del servicio PM2; no configurarlos como dos administradores independientes de la misma aplicación.
-- Configurar Nginx hacia `127.0.0.1:3000`.
-- Emitir HTTPS y verificar renovación.
-- Documentar actualización, rollback y logs.
-- Evaluar Vercel Hobby, Cloudflare Pages/Workers o exportación estática cuando sean compatibles.
+- Conectar Vercel al repositorio y fijar `main` como rama de producción.
+- Configurar las dos variables públicas de Supabase en Vercel sin incorporar
+  una clave de servicio al bundle.
+- Aplicar las migraciones versionadas a Supabase y conservar RLS para todas las
+  tablas de usuario.
+- Configurar en Supabase Auth la Site URL y las Redirect URLs de producción y
+  preview de Vercel.
+- Publicar por HTTPS mediante un despliegue de Vercel y verificar la consulta
+  pública, la edición autenticada y la persistencia desde otro dispositivo.
+- Documentar promoción y rollback de despliegues de Vercel; las correcciones
+  de esquema se realizan con nuevas migraciones, nunca reescribiendo una
+  migración aplicada.
+- Mantener los archivos de PM2, Nginx y Oracle solo como alternativa opcional
+  de autohospedaje.
 
 **Pruebas**
 
-- `nginx -t`.
-- Estado de `pm2-deploy` en systemd.
-- `pm2 status`.
-- HTTP interno y HTTPS público.
-- Reinicio de VM.
-- `certbot renew --dry-run`.
-- Playwright contra producción.
+- Puerta de calidad desde un checkout limpio: lint, typecheck, Vitest, E2E y
+  build.
+- Comprobación HTTPS de la URL de producción de Vercel.
+- Consulta pública del horario sin autenticación.
+- Inicio de sesión, edición protegida y persistencia tras recargar.
+- Dos cuentas de prueba que demuestren el aislamiento RLS.
 
 **Criterios de aceptación**
 
-- Aplicación pública por HTTPS.
-- Inicio automático después de reiniciar Ubuntu.
-- Puerto 3000 no expuesto públicamente.
-- Operación documentada.
+- Aplicación pública por HTTPS en Vercel.
+- Datos cloud persistentes en Supabase y protegidos por RLS.
+- Sin `SUPABASE_SERVICE_ROLE_KEY` en el navegador, el repositorio ni variables
+  públicas.
+- Rollback de aplicación realizable desde Vercel y operación documentada.
 
 **Riesgos o decisiones pendientes**
 
-- Capacidad Always Free puede no estar disponible inmediatamente.
-- Se necesita dominio para Certbot.
-- Revisar límites gratuitos antes del despliegue.
+- La puerta de calidad no está cerrada mientras exista una prueba o validación
+  fallida en la revisión actual.
+- Vercel Hobby y Supabase Free tienen límites de cuota, suspensión por
+  inactividad y condiciones de uso que deben revisarse antes de uso masivo o
+  comercial.
+- Oracle Cloud Free continúa disponible como alternativa, pero no bloquea este
+  despliegue principal.
 
 ## Puerta de calidad acumulativa
 

@@ -2,7 +2,9 @@
 
 Aplicación web para organizar el horario base y los cambios de una semana
 docente. Usa el mismo dominio y casos de uso con persistencia local cifrada
-(Dexie + Web Crypto) o cloud (Supabase + RLS), según el modo elegido al iniciar.
+(Dexie + Web Crypto) o cloud (Supabase + RLS). El despliegue principal es
+**Vercel Hobby + Supabase Free**: el horario publicado se consulta por HTTPS y
+la edición cloud se protege con Supabase Auth.
 
 ## Stack actual
 
@@ -81,7 +83,7 @@ Las responsabilidades y reglas de dependencia están en
 - [`docs/supabase-local.md`](docs/supabase-local.md): Supabase local con Rancher Desktop.
 - [`docs/security.md`](docs/security.md): cifrado local, RLS y manejo seguro de variables.
 - [`docs/user-guide.md`](docs/user-guide.md): uso de catálogos, horario base y planificador.
-- [`docs/deployment.md`](docs/deployment.md): artefacto standalone, CI y operación preparada.
+- [`docs/deployment.md`](docs/deployment.md): despliegue principal en Vercel + Supabase, verificación y rollback.
 
 ## Estado funcional
 
@@ -99,7 +101,7 @@ Están disponibles:
 - errores de dominio tipados y resultados discriminados;
 - semana efectiva pura con trazabilidad de origen;
 - persistencia local cifrada con desbloqueo por contraseña;
-- selector inicial de almacenamiento local o cloud;
+- modo cloud de producción con consulta pública del horario y edición autenticada;
 - autenticación cloud mediante Supabase Auth;
 - 54 archivos de pruebas unitarias y de componentes y 70 pruebas E2E en cinco perfiles;
 - formularios de catálogo con React Hook Form y Zod, búsqueda, filtros,
@@ -107,12 +109,15 @@ Están disponibles:
 
 En modo local, los datos permanecen en IndexedDB cifrada y requieren la
 contraseña local después de bloquear o recargar. Una contraseña perdida no
-puede recuperarse. En modo cloud, los datos requieren una sesión Supabase y
-quedan aislados por RLS; cambiar de modo no copia ni mezcla datos.
+puede recuperarse. En modo cloud, la consulta del horario publicado no exige
+inicio de sesión; la administración sí requiere una sesión Supabase y queda
+aislada por RLS. Cambiar de modo no copia ni mezcla datos.
 
 Para habilitar cloud se deben configurar `NEXT_PUBLIC_SUPABASE_URL` y
-`NEXT_PUBLIC_SUPABASE_ANON_KEY`. El desarrollo local de Supabase se documenta
-en `docs/supabase-local.md`.
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`. En Vercel, ambas se cargan para los ámbitos
+Production y Preview. Nunca se debe exponer `SUPABASE_SERVICE_ROLE_KEY`. El
+desarrollo local de Supabase se documenta en `docs/supabase-local.md` y la
+publicación en [`docs/deployment.md`](docs/deployment.md).
 
 La cobertura global mantiene los umbrales configurados en `vitest.config.ts`.
 Algunos componentes de composición y presentación quedan fuera de la
@@ -135,7 +140,7 @@ npm run build
 ```
 
 El workflow de GitHub Actions ejecuta el mismo flujo desde un checkout limpio,
-incluyendo Supabase local para E2E cloud. `next.config.ts` genera un artefacto
-standalone; los pasos para iniciarlo con PM2 detrás de un proxy están en
-[`docs/deployment.md`](docs/deployment.md). No se deben versionar secretos ni
-usar la clave de servicio de Supabase en el navegador.
+incluyendo Supabase local para E2E cloud. Vercel realiza el despliegue HTTPS de
+la rama `main`; el artefacto standalone, PM2 y Nginx se conservan solo para la
+alternativa opcional de autohospedaje. No se deben versionar secretos ni usar
+la clave de servicio de Supabase en el navegador.

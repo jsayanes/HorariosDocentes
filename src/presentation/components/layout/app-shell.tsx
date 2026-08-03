@@ -16,14 +16,15 @@ export function AppShell({ children }: AppShellProps) {
   const router = useRouter();
   const { editing, loading, requestEditing, snapshot } = usePrototypeData();
   const isPublicSchedule = pathname === "/";
+  const isSharedSchedule = pathname === "/acceso";
   const isOnboarding = pathname === "/comenzar";
 
   useEffect(() => {
-    if (!isPublicSchedule && !editing && !loading) requestEditing();
-  }, [editing, isPublicSchedule, loading, requestEditing]);
+    if (!isPublicSchedule && !isSharedSchedule && !editing && !loading) requestEditing();
+  }, [editing, isPublicSchedule, isSharedSchedule, loading, requestEditing]);
 
   useEffect(() => {
-    if (!editing || loading || isPublicSchedule || isOnboarding || !snapshot) return;
+    if (!editing || loading || isPublicSchedule || isSharedSchedule || isOnboarding || !snapshot) return;
     const accountHasNoScheduleData =
       snapshot.academicYears.length === 0 &&
       snapshot.locations.length === 0 &&
@@ -33,10 +34,10 @@ export function AppShell({ children }: AppShellProps) {
       snapshot.timeSlots.length === 0 &&
       snapshot.baseClasses.length === 0;
     if (accountHasNoScheduleData) router.replace("/comenzar");
-  }, [editing, isOnboarding, isPublicSchedule, loading, router, snapshot]);
+  }, [editing, isOnboarding, isPublicSchedule, isSharedSchedule, loading, router, snapshot]);
 
   if (!editing) {
-    return isPublicSchedule
+    return isPublicSchedule || isSharedSchedule
       ? <main id="contenido-principal" className="min-h-dvh w-full">{children}</main>
       : <main id="contenido-principal" className="grid min-h-dvh place-items-center p-6" role="status">Abriendo edición protegida…</main>;
   }

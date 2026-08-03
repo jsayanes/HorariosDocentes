@@ -14,8 +14,10 @@ import { parseLocalTime } from "@/domain/schedule/value-objects/local-time";
 
 const runtime = vi.hoisted(() => ({ application: undefined as unknown as ScheduleApplication, compositionFactory: undefined as ReturnType<typeof createUnlockedScheduleTestComposition>["compositionFactory"] | undefined }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("@/config/prototype-composition", () => ({ get scheduleApplication() { return runtime.application; } }));
 vi.mock("sonner", () => ({ toast }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: navigation.replace }) }));
 
 import { BaseSchedule } from "./base-schedule";
 

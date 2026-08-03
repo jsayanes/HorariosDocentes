@@ -1,186 +1,122 @@
-# Preparacion y operacion de produccion
+# Despliegue principal: Vercel Hobby + Supabase Free
 
-Esta guia permite desplegar el artefacto en una VM Ubuntu con PM2, Nginx y
-HTTPS. Requiere una cuenta de Oracle Cloud, una VM creada, una IP pública
-reservada y un dominio que controle quien despliega.
+Planificador Docente se publica principalmente como una aplicación Next.js en
+**Vercel Hobby**, con autenticación y datos cloud en **Supabase Free**. Este
+camino entrega HTTPS administrado por la plataforma: no requiere una VM,
+puertos abiertos, PM2, Nginx ni Certbot.
 
-## Requisitos
+Oracle Cloud Free sigue siendo una alternativa de autohospedaje para un caso
+futuro; no es necesario para publicar ni operar la versión principal.
 
-- Node.js 24 LTS (ver `.nvmrc`).
-- npm y Git.
-- Para ejecutar E2E cloud: Docker compatible, Rancher Desktop o Docker Engine
-  y la CLI `npx supabase`.
-- Las variables publicas de Supabase si se habilita el modo cloud.
+## Antes de publicar
 
-## Instalacion desde un checkout limpio
+- Node.js 24 LTS, según `.nvmrc` y `package.json`.
+- Un repositorio Git con la rama `main` publicada.
+- Un proyecto Supabase de producción.
+- Una cuenta de Vercel conectada al repositorio.
+
+La base de datos local cifrada no se copia automáticamente a cloud. En cloud,
+los datos pertenecen a la cuenta autenticada y las políticas RLS de Supabase
+impiden el acceso cruzado entre personas usuarias.
+
+## 1. Preparar Supabase
+
+1. Crear el proyecto en la región más cercana a las personas usuarias.
+2. Aplicar, en orden, las migraciones de `supabase/migrations/`. Nunca editar
+   una migración ya aplicada: toda corrección de datos o esquema se agrega en
+   una migración nueva.
+3. En **Authentication → URL Configuration**, definir la URL HTTPS de
+   producción de Vercel como **Site URL** y agregar las URL de producción y
+   preview necesarias en **Redirect URLs**. Para los accesos compartidos por
+   correo, incluir también `https://TU_DOMINIO/acceso**`: el enlace de un solo
+   uso conserva su token seguro durante la autenticación.
+4. Mantener Row Level Security habilitado para las tablas que contienen datos
+   de usuario.
+5. Copiar solo estos valores para el cliente web:
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://PROYECTO.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=CLAVE_PUBLICA_ANON
+```
+
+`SUPABASE_SERVICE_ROLE_KEY` es un secreto de servidor. No debe aparecer en
+Vercel como variable pública, en el navegador ni en el repositorio.
+
+## 2. Configurar Vercel
+
+1. En Vercel, elegir **Add New → Project** e importar el repositorio
+   `jsayanes/HorariosDocentes`.
+2. Confirmar que el framework detectado sea **Next.js** y que la rama de
+   producción sea `main`.
+3. En **Project Settings → Environment Variables**, agregar
+   `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` para
+   **Production** y **Preview**.
+4. Ejecutar el primer despliegue. Cada push posterior a `main` crea el
+   despliegue de producción correspondiente.
+
+Vercel asigna una URL HTTPS automáticamente. Si se añade un dominio propio,
+agregar también esa URL al listado de redirecciones permitidas de Supabase
+Auth.
+
+## 3. Validar antes de promover
+
+Desde un checkout limpio, ejecutar:
 
 ```bash
-git clone https://github.com/jsayanes/HorariosDocentes.git
-cd HorariosDocentes
-cp .env.example .env.local
 npm ci
 npm run lint
 npm run typecheck
 npm run test:run
+npm run test:e2e
 npm run build
 ```
 
-Para validar la aplicacion con los flujos cloud, primero inicie y reinicie la
-base local:
+No promover un cambio si alguna validación falla. Para pruebas E2E cloud se
+necesita una instancia Supabase de prueba, iniciada y reiniciada con:
 
 ```bash
 npx supabase start
 npx supabase db reset
-# Copie URL y clave anon de `npx supabase status` a .env.local
 npx playwright install --with-deps chromium firefox webkit
 npm run test:e2e
 ```
 
-## Artefacto standalone
+## 4. Verificación posterior
 
-`next.config.ts` define `output: "standalone"`. Despues de `npm run build`,
-Next genera `.next/standalone/server.js`. Antes de iniciarlo, copie los
-recursos que Next no incorpora automaticamente:
+En la URL HTTPS de Vercel comprobar:
 
-```bash
-mkdir -p .next/standalone/public .next/standalone/.next
-if [ -d public ]; then cp -a public/. .next/standalone/public/; fi
-cp -a .next/static .next/standalone/.next/
-HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/server.js
-```
+- el horario público de solo lectura desde una ventana privada y otro
+  dispositivo;
+- inicio de sesión de la persona propietaria y acceso a edición protegida;
+- creación, edición y eliminación de datos cloud;
+- persistencia después de recargar y volver a iniciar sesión;
+- aislamiento entre dos cuentas de prueba;
+- bloqueo de movimientos que producen solapamiento y restauración de semana.
 
-Compruebe en otra terminal:
+La información que se consulta públicamente procede de Supabase. Vercel no
+persiste archivos ni una base de datos propia para el horario.
 
-```bash
-curl -I http://127.0.0.1:3000
-```
+## 5. Actualización y rollback
 
-En Windows, use el equivalente de PowerShell para crear y copiar directorios.
-No cambie el script `dev`: para desarrollo de LAN sigue usando
-`next dev --hostname 0.0.0.0` y puede abrirse desde la IP privada del equipo.
+1. Validar el cambio localmente con la puerta de calidad.
+2. Publicar la rama `main` y esperar que Vercel complete el despliegue.
+3. Verificar la URL de producción.
+4. Ante un problema de aplicación, promover desde el panel de Vercel el último
+   despliegue sano. No modificar datos cloud para deshacer un cambio de
+   interfaz.
+5. Ante un problema de esquema, crear una migración correctiva de Supabase.
+   No borrar ni reescribir migraciones ya aplicadas.
 
-Ejemplo equivalente en PowerShell:
+## Límites del plan gratuito
 
-```powershell
-New-Item -ItemType Directory -Force .next/standalone/public, .next/standalone/.next
-if (Test-Path public) { Copy-Item public/* .next/standalone/public -Recurse -Force }
-Copy-Item .next/static .next/standalone/.next -Recurse -Force
-$env:HOSTNAME = "127.0.0.1"
-$env:PORT = "3000"
-node .next/standalone/server.js
-```
+Vercel Hobby y Supabase Free tienen cuotas, políticas de inactividad y
+restricciones de uso que pueden cambiar. Son apropiados para este despliegue
+personal/prototipo; antes de un servicio comercial o de alto volumen deben
+revisarse los límites vigentes de ambos proveedores.
 
-## Preparar la VM Ubuntu
+## Alternativa opcional: autohospedaje
 
-En Oracle Cloud cree una instancia Always Free, asóciele una IP pública
-reservada y abra únicamente TCP 22 desde IPs administrativas, y TCP 80/443
-desde Internet. Cree un registro DNS `A` para el dominio hacia esa IP antes de
-pedir el certificado.
-
-En la VM instale las dependencias:
-
-```bash
-sudo apt update
-sudo apt full-upgrade -y
-sudo apt install -y ca-certificates curl git nginx ufw build-essential
-curl -fsSL https://deb.nodesource.com/setup_24.x -o /tmp/nodesource_setup.sh
-sudo -E bash /tmp/nodesource_setup.sh
-sudo apt install -y nodejs
-sudo npm install -g pm2
-node --version
-pm2 --version
-```
-
-Use una cuenta sin privilegios administrativos para el proceso:
-
-```bash
-sudo adduser --disabled-password --gecos "" deploy
-sudo mkdir -p /var/www/planificador-docente
-sudo chown -R deploy:deploy /var/www/planificador-docente
-sudo -u deploy git clone https://github.com/jsayanes/HorariosDocentes.git /var/www/planificador-docente
-```
-
-## Variables de producción
-
-En `/var/www/planificador-docente/.env.production` guarde solamente las
-variables públicas requeridas por el modo cloud y protéjalo:
-
-```bash
-sudo -u deploy touch /var/www/planificador-docente/.env.production
-sudo chmod 600 /var/www/planificador-docente/.env.production
-```
-
-Nunca agregue `SUPABASE_SERVICE_ROLE_KEY` al archivo, a PM2 ni al bundle.
-
-## PM2
-
-`ecosystem.config.cjs` define el proceso de produccion con escucha interna en
-`127.0.0.1:3000`, pensado para que Nginx sea el unico punto publico. Ajuste el
-`cwd` al directorio real del servidor antes de usarlo. Luego:
-
-```bash
-pm2 start ecosystem.config.cjs
-pm2 status
-pm2 logs planificador-docente --lines 200
-```
-
-Integre PM2 con systemd una sola vez y compruebe el reinicio:
-
-```bash
-sudo -u deploy pm2 save
-sudo env PATH=$PATH pm2 startup systemd -u deploy --hp /home/deploy
-sudo systemctl enable pm2-deploy
-sudo systemctl restart pm2-deploy
-sudo systemctl status pm2-deploy --no-pager
-```
-
-## Nginx, firewall y HTTPS
-
-Reemplace `__PLANIFICADOR_DOMAIN__` en
-`ops/nginx/planificador-docente.conf` por el dominio real y habilite el sitio:
-
-```bash
-sudo cp ops/nginx/planificador-docente.conf /etc/nginx/sites-available/planificador-docente
-sudo ln -s /etc/nginx/sites-available/planificador-docente /etc/nginx/sites-enabled/planificador-docente
-sudo rm -f /etc/nginx/sites-enabled/default
-sudo nginx -t
-sudo systemctl enable nginx
-sudo systemctl reload nginx
-
-sudo ufw allow OpenSSH
-sudo ufw allow "Nginx Full"
-sudo ufw enable
-
-sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d your-domain.example
-sudo certbot renew --dry-run
-```
-
-Nginx debe ser el único servicio expuesto. No abra el puerto 3000 en UFW ni en
-las reglas de red de Oracle.
-
-## Actualizacion y recuperacion
-
-1. Revise que el checkout este limpio y haga una copia de las variables del
-   host fuera del repositorio.
-2. Actualice con `git pull --ff-only`, ejecute `npm ci` y la puerta de calidad.
-3. Solo despues de que las validaciones y el build pasen, recopie el artefacto
-   standalone y reinicie el proceso con `pm2 restart planificador-docente`.
-4. Si una validacion falla, no reinicie el proceso anterior; use `pm2 logs` y
-   los logs del proxy para diagnosticarlo.
-
-El script `ops/deploy.sh` automatiza esa actualización y preserva la versión
-anterior si una puerta de calidad falla antes de reiniciar PM2. Ejecútelo como
-`deploy` después de revisar el diff. Active E2E en la VM solo si también
-dispone allí de Supabase de pruebas: `RUN_E2E=1 ./ops/deploy.sh`.
-
-## Verificación posterior
-
-```bash
-sudo nginx -t
-sudo systemctl status nginx --no-pager
-sudo systemctl status pm2-deploy --no-pager
-sudo -u deploy pm2 status
-curl -I http://127.0.0.1:3000
-curl -I https://your-domain.example
-```
+El proyecto conserva `output: "standalone"`, `ecosystem.config.cjs`, la
+configuración de Nginx y los scripts de operación para un despliegue opcional
+en una VM Ubuntu. Ese camino requiere administrar el servidor, actualizaciones,
+firewall, proxy y certificados, y no forma parte del despliegue principal.
