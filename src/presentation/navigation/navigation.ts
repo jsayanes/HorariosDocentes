@@ -58,6 +58,12 @@ export const navigationGroups: NavigationGroup[] = [
     label: "Organización",
     items: [
       {
+        href: ROUTES.settings,
+        label: "Años lectivos",
+        description: "Ciclos de trabajo activos",
+        icon: Settings2,
+      },
+      {
         href: ROUTES.institutions,
         label: "Instituciones",
         description: "Centros educativos",
@@ -86,17 +92,6 @@ export const navigationGroups: NavigationGroup[] = [
         label: "Franjas horarias",
         description: "Bloques configurables",
         icon: Clock3,
-      },
-    ],
-  },
-  {
-    label: "Sistema",
-    items: [
-      {
-        href: ROUTES.settings,
-        label: "Configuración",
-        description: "Preferencias generales",
-        icon: Settings2,
       },
     ],
   },
