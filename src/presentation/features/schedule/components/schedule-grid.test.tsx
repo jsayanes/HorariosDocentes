@@ -139,9 +139,10 @@ describe("ScheduleGrid", () => {
 
     const firstCard = screen.getByRole("article", { name: /1.º BD, Matemática/ });
     const secondCard = screen.getByRole("article", { name: /2.º EMT Informática, Programación/ });
-    expect(firstCard).toHaveAttribute("data-recess-after-minutes", "5");
-    expect(firstCard).toHaveStyle({ height: "67px" });
-    expect(secondCard).not.toHaveAttribute("data-recess-after-minutes");
+    const secondCell = screen.getByRole("group", { name: /Lunes, turno mañana, módulo 2.º, de 08:15 a 08:55/ });
+    expect(firstCard).toHaveStyle({ height: "75px" });
+    expect(Number.parseFloat(secondCard.style.height)).toBeCloseTo(60);
+    expect(secondCell).toHaveStyle({ top: "83px" });
   });
 
   it("puede ocupar el alto disponible para la consulta pública sin cambiar la escala continua", () => {

@@ -16,7 +16,6 @@ type Props = {
   style: CSSProperties;
   label: string;
   density?: "compact" | "regular";
-  recessAfterMinutes?: number;
   saving?: boolean;
   disabled?: boolean;
   onResizeStart?: (deltaMinutes: number) => void;
@@ -30,7 +29,6 @@ export function DraggableScheduleCard({
   style,
   label,
   density = "regular",
-  recessAfterMinutes,
   children,
   saving = false,
   disabled = false,
@@ -71,7 +69,6 @@ export function DraggableScheduleCard({
       data-dragging={isDragging ? "true" : undefined}
       data-saving={saving ? "true" : undefined}
       data-card-density={density}
-      data-recess-after-minutes={recessAfterMinutes || undefined}
     >
       {onResizeStart ? <ResizeHandle edge="start" subjectName={value.subject.name} onResize={onResizeStart} /> : null}
       {movable ? <button type="button" aria-label={`Mover ${value.subject.name}`} title={`Arrastrar ${value.subject.name} a otro día u horario`} className="schedule-card-control absolute right-1 top-1 z-20 grid size-8 cursor-grab place-items-center rounded-md border border-foreground/10 bg-white/95 text-slate-700 shadow-sm transition hover:bg-white active:cursor-grabbing" style={{ touchAction: "none" }} onClick={(event) => event.stopPropagation()}><GripVertical aria-hidden="true" className="size-4" /></button> : null}
