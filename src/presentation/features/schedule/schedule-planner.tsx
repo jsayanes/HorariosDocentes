@@ -220,12 +220,15 @@ export function SchedulePlanner() {
     if (!startTime.ok || !endTime.ok) { toast.error("Ingresá un horario válido."); return false; }
     const draft = { type: "extra" as const, weekStart, academicYearId: activeYear.id, groupId: data.groupId as WeeklyExtraClass["groupId"], subjectId: data.subjectId as WeeklyExtraClass["subjectId"], institutionId: data.institutionId as WeeklyExtraClass["institutionId"], dayOfWeek: data.dayOfWeek, timeSlotId: data.timeSlotId as WeeklyExtraClass["timeSlotId"], startTime: startTime.value, endTime: endTime.value, color: data.color || undefined, notes: data.notes || undefined };
     const segments = splitClassTime(startTime.value, endTime.value, { mode: data.splitMode, minutes: Number(data.splitMinutes), breakMinutes: Number(data.breakMinutes) });
-    if (existing || segments.length === 1) {
+    if (segments.length === 1) {
       const result = existing ? await scheduleApplication.updateWeeklyChange({ ...existing, ...draft }) : await scheduleApplication.createExtraClassForWeek(draft);
       if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
     } else {
-      for (const segment of segments) {
-        const result = await scheduleApplication.createExtraClassForWeek({ ...draft, startTime: segment.startTime as WeeklyExtraClass["startTime"], endTime: segment.endTime as WeeklyExtraClass["endTime"] });
+      for (const [index, segment] of segments.entries()) {
+        const block = { ...draft, startTime: segment.startTime as WeeklyExtraClass["startTime"], endTime: segment.endTime as WeeklyExtraClass["endTime"] };
+        const result = index === 0 && existing
+          ? await scheduleApplication.updateWeeklyChange({ ...existing, ...block })
+          : await scheduleApplication.createExtraClassForWeek(block);
         if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
       }
     }

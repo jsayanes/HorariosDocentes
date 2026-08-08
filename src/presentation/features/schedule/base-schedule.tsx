@@ -149,12 +149,18 @@ export function BaseSchedule() {
       updatedAt: now,
     };
     const segments = splitClassTime(value.startTime!, value.endTime!, { mode: data.splitMode, minutes: Number(data.splitMinutes), breakMinutes: Number(data.breakMinutes) });
-    if (segments.length === 1 || editing) {
+    if (segments.length === 1) {
       const result = await scheduleApplication.saveBaseClass(value);
       if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
     } else {
-      for (const segment of segments) {
-        const result = await scheduleApplication.saveBaseClass({ ...value, id: scheduleApplication.generateId<BaseClass["id"]>(), startTime: segment.startTime as BaseClass["startTime"], endTime: segment.endTime as BaseClass["endTime"] });
+      for (const [index, segment] of segments.entries()) {
+        const result = await scheduleApplication.saveBaseClass({
+          ...value,
+          id: index === 0 && editing ? editing.id : scheduleApplication.generateId<BaseClass["id"]>(),
+          createdAt: index === 0 && editing ? editing.createdAt : now,
+          startTime: segment.startTime as BaseClass["startTime"],
+          endTime: segment.endTime as BaseClass["endTime"],
+        });
         if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
       }
     }
