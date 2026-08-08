@@ -10,14 +10,20 @@ describe("enlaces de invitación de horario", () => {
 
     expect(url.origin).toBe("https://wa.me");
     expect(url.searchParams.get("text")).toContain(invitation);
-    expect(url.searchParams.get("text")).toContain("solo lectura");
+    expect(url.searchParams.get("text")).toContain("horario planificado");
+  });
+
+  it("prepara un enlace de WhatsApp específico para el horario base", () => {
+    const url = new URL(createWhatsAppShareUrl(invitation, "base"));
+
+    expect(url.searchParams.get("text")).toContain("horario base");
   });
 
   it("prepara un correo sin revelar datos distintos del enlace", () => {
     const url = new URL(createEmailShareUrl(invitation));
 
     expect(url.protocol).toBe("mailto:");
-    expect(url.searchParams.get("subject")).toBe("Acceso a horario docente");
+    expect(url.searchParams.get("subject")).toBe("Acceso a mi horario planificado");
     expect(url.searchParams.get("body")).toContain(invitation);
   });
 });

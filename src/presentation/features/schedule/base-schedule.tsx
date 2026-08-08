@@ -27,6 +27,7 @@ import { FeedbackState } from "@/presentation/components/states/feedback-state";
 import { ScheduleGrid } from "@/presentation/features/schedule/components/schedule-grid";
 import { BaseClassForm } from "@/presentation/features/schedule/components/base-class-form";
 import { WeekendVisibilityControl } from "@/presentation/features/schedule/components/weekend-visibility-control";
+import { ScheduleShareDialog } from "@/presentation/features/sharing/schedule-share-dialog";
 import type { BaseClassFormValues } from "@/presentation/features/schedule/schedule-schemas";
 import { usePrototypeData } from "@/presentation/providers/prototype-data-provider";
 
@@ -211,7 +212,7 @@ export function BaseSchedule() {
 
   return (
     <div className="space-y-7 pb-8">
-      <PageHeader title="Horario base" description="La organización habitual que sirve de punto de partida. Los cambios semanales nunca alteran esta vista." actions={<Button onClick={() => openForm()}><Plus aria-hidden="true" />Agregar clase base</Button>} />
+      <PageHeader title="Horario base" description="La organización habitual que sirve de punto de partida. Los cambios semanales nunca alteran esta vista." actions={<><ScheduleShareDialog academicYear={snapshot.academicYears.find((item) => item.id === selectedYearId)?.year} scheduleType="base" /><Button onClick={() => openForm()}><Plus aria-hidden="true" />Agregar clase base</Button></>} />
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
         <Label>Año lectivo</Label>
         <Select value={String(selectedYearId)} onValueChange={setYearId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{snapshot.academicYears.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select>

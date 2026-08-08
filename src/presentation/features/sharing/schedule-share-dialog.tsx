@@ -23,12 +23,14 @@ import {
   listScheduleShareInvitations,
   revokeScheduleShareInvitation,
   type ScheduleShareInvitation,
+  type ScheduleShareType,
 } from "./schedule-share-client";
 
 type ExpirationPreset = "academic-year" | "week" | "custom" | "never";
 
 type Props = {
   academicYear?: number;
+  scheduleType?: ScheduleShareType;
 };
 
 function asDateTimeLocal(value: Date): string {
@@ -59,7 +61,7 @@ function invitationStatus(value: ScheduleShareInvitation): string {
   return "Pendiente";
 }
 
-export function ScheduleShareDialog({ academicYear }: Props) {
+export function ScheduleShareDialog({ academicYear, scheduleType = "planned" }: Props) {
   const [open, setOpen] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState("");
   const [preset, setPreset] = useState<ExpirationPreset>("academic-year");
@@ -107,7 +109,7 @@ export function ScheduleShareDialog({ academicYear }: Props) {
     }
     setCreating(true);
     try {
-      const result = await createScheduleShareInvitation({ recipientEmail, expiresAt: expiration });
+      const result = await createScheduleShareInvitation({ recipientEmail, expiresAt: expiration, scheduleType });
       setCreatedUrl(result.url);
       setEmailSent(result.emailSent);
       setRecipientEmail("");
@@ -136,13 +138,13 @@ export function ScheduleShareDialog({ academicYear }: Props) {
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { setOpen(nextOpen); if (nextOpen) void loadInvitations(); }}>
       <DialogTrigger asChild>
-        <Button variant="outline"><Share2 aria-hidden="true" />Compartir acceso</Button>
+        <Button variant="outline"><Share2 aria-hidden="true" />{scheduleType === "base" ? "Compartir horario base" : "Compartir horario planificado"}</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Compartir horario de forma segura</DialogTitle>
+          <DialogTitle>Compartir {scheduleType === "base" ? "horario base" : "horario planificado"} de forma segura</DialogTitle>
           <DialogDescription>
-            La persona invitada podrá consultar el horario, pero no editarlo. El enlace queda asociado al correo autorizado y se puede revocar en cualquier momento.
+            La persona invitada podrá consultar este horario, pero no editarlo. Tras crear el acceso podés enviarlo directamente por WhatsApp. El enlace queda asociado al correo autorizado y se puede revocar en cualquier momento.
           </DialogDescription>
         </DialogHeader>
 
@@ -187,8 +189,8 @@ export function ScheduleShareDialog({ academicYear }: Props) {
             <Input value={createdUrl} readOnly aria-label="Enlace seguro de acceso" />
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={() => void copy(createdUrl)}><Copy aria-hidden="true" />Copiar enlace</Button>
-              <Button type="button" variant="outline" asChild><a href={createWhatsAppShareUrl(createdUrl)} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" />Enviar por WhatsApp</a></Button>
-              <Button type="button" variant="outline" asChild><a href={createEmailShareUrl(createdUrl)}><Mail aria-hidden="true" />Preparar correo</a></Button>
+              <Button type="button" variant="outline" asChild><a href={createWhatsAppShareUrl(createdUrl, scheduleType)} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" />Enviar por WhatsApp</a></Button>
+              <Button type="button" variant="outline" asChild><a href={createEmailShareUrl(createdUrl, scheduleType)}><Mail aria-hidden="true" />Preparar correo</a></Button>
             </div>
           </section>
         ) : null}
@@ -199,7 +201,7 @@ export function ScheduleShareDialog({ academicYear }: Props) {
           {!loading && invitations.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Todavía no compartiste el horario con nadie.</p> : null}
           {invitations.map((invitation) => {
             const active = invitationStatus(invitation) === "Activo" || invitationStatus(invitation) === "Pendiente";
-            return <article key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"><div><p className="font-medium">{invitation.recipientEmail}</p><p className="text-xs text-muted-foreground">{invitationStatus(invitation)} · {formatDate(invitation.expiresAt)}</p></div>{active ? <Button type="button" size="sm" variant="outline" disabled={revokingId === invitation.id} onClick={() => void revoke(invitation)}><ShieldOff aria-hidden="true" />{revokingId === invitation.id ? "Revocando…" : "Revocar"}</Button> : <Check className="size-4 text-muted-foreground" aria-label={invitationStatus(invitation)} />}</article>;
+            return <article key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"><div><p className="font-medium">{invitation.recipientEmail}</p><p className="text-xs text-muted-foreground">{invitation.scheduleType === "base" ? "Horario base" : "Horario planificado"} · {invitationStatus(invitation)} · {formatDate(invitation.expiresAt)}</p></div>{active ? <Button type="button" size="sm" variant="outline" disabled={revokingId === invitation.id} onClick={() => void revoke(invitation)}><ShieldOff aria-hidden="true" />{revokingId === invitation.id ? "Revocando…" : "Revocar"}</Button> : <Check className="size-4 text-muted-foreground" aria-label={invitationStatus(invitation)} />}</article>;
           })}
         </section>
 
