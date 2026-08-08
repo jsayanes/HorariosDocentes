@@ -19,7 +19,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import type { BaseClass, EffectiveWeek, ScheduleGridSettings } from "@/domain/schedule/types";
-import { shiftLocalTime } from "@/domain/schedule/time-utils";
+import { durationInMinutes, shiftLocalTime } from "@/domain/schedule/time-utils";
 import type { DayOfWeek } from "@/domain/schedule/value-objects/day-of-week";
 import { parseLocalTime } from "@/domain/schedule/value-objects/local-time";
 import { PageHeader } from "@/presentation/components/layout/page-header";
@@ -30,6 +30,7 @@ import { WeekendVisibilityControl } from "@/presentation/features/schedule/compo
 import { ScheduleShareDialog } from "@/presentation/features/sharing/schedule-share-dialog";
 import type { BaseClassFormValues } from "@/presentation/features/schedule/schedule-schemas";
 import { splitClassTime } from "@/presentation/features/schedule/split-class-time";
+import { ScheduleDndContext, type ScheduleMoveRequest } from "@/presentation/features/schedule/dnd/schedule-dnd-context";
 import { usePrototypeData } from "@/presentation/providers/prototype-data-provider";
 
 export function BaseSchedule() {
@@ -209,6 +210,32 @@ export function BaseSchedule() {
     toast.success(`Duración actualizada: ${nextStart}–${nextEnd}.`);
   }
 
+  async function moveBaseClass({ source, destination }: ScheduleMoveRequest) {
+    if (!snapshot || !source.baseClassId) return;
+    const base = snapshot.baseClasses.find((item) => item.id === source.baseClassId);
+    const destinationSlot = snapshot.timeSlots.find((item) => item.id === destination.timeSlotId && item.active);
+    if (!base || !destinationSlot) return;
+    const endTime = shiftLocalTime(destinationSlot.startTime, durationInMinutes(source.startTime, source.endTime));
+    if (!endTime) {
+      toast.error("El movimiento debe terminar dentro del mismo día.");
+      return;
+    }
+    const result = await scheduleApplication.saveBaseClass({
+      ...base,
+      dayOfWeek: destination.dayOfWeek,
+      timeSlotId: destinationSlot.id,
+      startTime: destinationSlot.startTime,
+      endTime,
+      updatedAt: scheduleApplication.nowIso(),
+    });
+    if (!result.ok) {
+      toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede mover: el horario se superpone con otra clase." : result.error.message);
+      return;
+    }
+    await refresh();
+    toast.success("Clase base movida.");
+  }
+
   async function remove() {
     if (!deleteTarget) return;
     const result = await scheduleApplication.deleteBaseClass(deleteTarget.id);
@@ -244,23 +271,25 @@ export function BaseSchedule() {
           Todavía no hay clases en el horario base. Agregá la primera clase para empezar.
         </p>
       ) : null}
-      <ScheduleGrid
-        classes={baseWeek.classes}
-        timeSlots={snapshot.timeSlots}
-        hideUnusedTimeSlots={false}
-        activeDays={gridSettings.activeDays}
-        onEdit={(value) => {
-          const base = snapshot.baseClasses.find((item) => item.id === value.baseClassId);
-          if (base) openForm(base);
-        }}
-        onDuplicate={duplicate}
-        onResize={(value, edge, deltaMinutes) => void resize(value, edge, deltaMinutes)}
-        onCancel={(value) => {
-          const base = snapshot.baseClasses.find((item) => item.id === value.baseClassId);
-          if (base) setDeleteTarget(base);
-        }}
-        secondaryActionLabel="Eliminar"
-      />
+      {baseWeek.classes.length > 0 ? <ScheduleDndContext classes={baseWeek.classes} timeSlotIds={snapshot.timeSlots.filter((slot) => slot.active).sort((first, second) => first.order - second.order).map((slot) => slot.id)} onMoveRequested={moveBaseClass}>
+        <ScheduleGrid
+          classes={baseWeek.classes}
+          timeSlots={snapshot.timeSlots}
+          hideUnusedTimeSlots={false}
+          activeDays={gridSettings.activeDays}
+          onEdit={(value) => {
+            const base = snapshot.baseClasses.find((item) => item.id === value.baseClassId);
+            if (base) openForm(base);
+          }}
+          onDuplicate={duplicate}
+          onResize={(value, edge, deltaMinutes) => void resize(value, edge, deltaMinutes)}
+          onCancel={(value) => {
+            const base = snapshot.baseClasses.find((item) => item.id === value.baseClassId);
+            if (base) setDeleteTarget(base);
+          }}
+          secondaryActionLabel="Eliminar"
+        />
+      </ScheduleDndContext> : <ScheduleGrid classes={baseWeek.classes} timeSlots={snapshot.timeSlots} hideUnusedTimeSlots={false} activeDays={gridSettings.activeDays} />}
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-lg">

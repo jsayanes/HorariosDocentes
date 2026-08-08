@@ -53,10 +53,11 @@ export function DraggableScheduleCard({
 
   return (
     <article
-      ref={movable ? setNodeRef : undefined}
+      ref={movable ? (node) => { setNodeRef(node); setActivatorNodeRef?.(node); } : undefined}
       {...draggableAttributes}
+      {...listeners}
       role="article"
-      className={className}
+      className={`${className} ${movable ? "cursor-grab active:cursor-grabbing" : ""}`}
       style={{
         ...style,
         transform: CSS.Translate.toString(transform),
@@ -70,7 +71,7 @@ export function DraggableScheduleCard({
       data-card-density={density}
     >
       {onResizeStart ? <ResizeHandle edge="start" subjectName={value.subject.name} onResize={onResizeStart} /> : null}
-      {movable ? <button ref={setActivatorNodeRef} type="button" aria-label={`Mover ${value.subject.name}`} title={`Arrastrar ${value.subject.name} a otro día u horario`} className="schedule-card-control absolute right-1 top-1 z-20 grid size-8 cursor-grab place-items-center rounded-md border border-foreground/10 bg-white/95 text-slate-700 shadow-sm transition hover:bg-white active:cursor-grabbing" style={{ touchAction: "none" }} {...attributes} {...listeners} onClick={(event) => event.stopPropagation()}><GripVertical aria-hidden="true" className="size-4" /></button> : null}
+      {movable ? <button type="button" aria-label={`Mover ${value.subject.name}`} title={`Arrastrar ${value.subject.name} a otro día u horario`} className="schedule-card-control absolute right-1 top-1 z-20 grid size-8 cursor-grab place-items-center rounded-md border border-foreground/10 bg-white/95 text-slate-700 shadow-sm transition hover:bg-white active:cursor-grabbing" style={{ touchAction: "none" }} onClick={(event) => event.stopPropagation()}><GripVertical aria-hidden="true" className="size-4" /></button> : null}
       {children}
       {onResizeEnd ? <ResizeHandle edge="end" subjectName={value.subject.name} onResize={onResizeEnd} /> : null}
       {saving ? <span className="sr-only">Guardando movimiento…</span> : null}
