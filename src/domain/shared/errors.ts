@@ -47,9 +47,22 @@ export class ScheduleOverlapError extends DomainError {
 
 export class RepositoryError extends DomainError {
   constructor(operation: string, cause?: unknown) {
-    super("REPOSITORY_ERROR", `Falló la operación de repository: ${operation}.`, {
+    super("REPOSITORY_ERROR", repositoryMessage(operation), {
       operation,
       cause: cause instanceof Error ? cause.message : String(cause ?? ""),
     });
   }
+}
+
+function repositoryMessage(operation: string): string {
+  if (/^(get|list|find)/.test(operation)) {
+    return "No pudimos cargar la información. Probá nuevamente.";
+  }
+  if (/^(save|create|update|move|resize|replace)/.test(operation)) {
+    return "No pudimos guardar los cambios. Probá nuevamente.";
+  }
+  if (/^(delete|restore|reset)/.test(operation)) {
+    return "No pudimos completar la operación. Probá nuevamente.";
+  }
+  return "No pudimos acceder a los datos. Probá nuevamente.";
 }

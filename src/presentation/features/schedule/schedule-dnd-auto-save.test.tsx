@@ -127,7 +127,7 @@ describe("guardado automático por arrastre", () => {
     if (!dragEnd) throw new Error("No se capturó onDragEnd.");
 
     await act(async () => { dragEnd({ active: { id: "schedule-item:base:clase-01" }, over: { id: "schedule-slot:tuesday:franja-02" } }); });
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Falló la operación de repository: saveWeeklyChange."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No pudimos guardar los cambios. Probá nuevamente."));
 
     expect(toast.error).toHaveBeenCalledOnce();
     expect(toast.success).not.toHaveBeenCalled();
@@ -386,7 +386,7 @@ describe("guardado automático por arrastre", () => {
     controlled.failNextSave();
 
     await act(async () => { dragEnd({ active: { id: "schedule-item:extra:cambio-extra" }, over: { id: "schedule-slot:sunday:franja-01" } }); });
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Falló la operación de repository: saveWeeklyChange."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No pudimos guardar los cambios. Probá nuevamente."));
 
     const card = container.querySelector("[data-schedule-draggable-id='schedule-item:extra:cambio-extra']");
     expect(toast.success).not.toHaveBeenCalled();

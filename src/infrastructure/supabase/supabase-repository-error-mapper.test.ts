@@ -7,7 +7,7 @@ describe("mapSupabaseRepositoryError", () => {
       code: "23503", message: "insert violates foreign key constraint schedule_secret", details: "internal",
     });
     expect(error.code).toBe("REPOSITORY_ERROR");
-    expect(error.message).toBe("Falló la operación de repository: saveBaseClass.");
+    expect(error.message).toBe("No pudimos guardar los cambios. Probá nuevamente.");
     expect(JSON.stringify(error.details)).toContain("23503");
     expect(JSON.stringify(error.details)).not.toContain("schedule_secret");
   });
