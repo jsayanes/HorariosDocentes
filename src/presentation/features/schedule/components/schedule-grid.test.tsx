@@ -7,7 +7,14 @@ import { describe, expect, it, vi } from "vitest";
 import { buildEffectiveWeek } from "@/domain/schedule/effective-week";
 import { getAccessibleClassPalette, getContrastRatio } from "@/domain/schedule/colors";
 import { createInitialScheduleSnapshot, DEMO_WEEK_START } from "@/test/fixtures/schedule-fixtures";
+import { parseLocalTime } from "@/domain/schedule/value-objects/local-time";
 import { ScheduleGrid } from "./schedule-grid";
+
+function validTime(value: string) {
+  const result = parseLocalTime(value);
+  if (!result.ok) throw result.error;
+  return result.value;
+}
 
 describe("ScheduleGrid", () => {
   it("muestra grupo, materia, institución y horario en la celda correcta", () => {
@@ -112,6 +119,29 @@ describe("ScheduleGrid", () => {
     expect(screen.getAllByRole("group")).toHaveLength(5);
     expect(screen.getAllByText("07:20–08:10")).toHaveLength(2);
     expect(screen.queryByText("18:15–19:00")).not.toBeInTheDocument();
+  });
+
+  it("deja una separación visible cuando dos tarjetas tienen recreo entre ellas", () => {
+    const snapshot = createInitialScheduleSnapshot();
+    snapshot.weeklyChanges = [];
+    snapshot.timeSlots = snapshot.timeSlots.map((slot) =>
+      slot.id === "franja-02"
+        ? { ...slot, startTime: validTime("08:15"), endTime: validTime("08:55") }
+        : slot,
+    );
+    const week = buildEffectiveWeek(snapshot, DEMO_WEEK_START);
+    if (!week.ok) throw week.error;
+    const mondayClasses = week.value.classes.filter((item) =>
+      item.baseClassId === "clase-01" || item.baseClassId === "clase-02",
+    );
+
+    render(<ScheduleGrid classes={mondayClasses} timeSlots={snapshot.timeSlots} />);
+
+    const firstCard = screen.getByRole("article", { name: /1.º BD, Matemática/ });
+    const secondCard = screen.getByRole("article", { name: /2.º EMT Informática, Programación/ });
+    expect(firstCard).toHaveAttribute("data-recess-after-minutes", "5");
+    expect(firstCard).toHaveStyle({ height: "67px" });
+    expect(secondCard).not.toHaveAttribute("data-recess-after-minutes");
   });
 
   it("puede ocupar el alto disponible para la consulta pública sin cambiar la escala continua", () => {

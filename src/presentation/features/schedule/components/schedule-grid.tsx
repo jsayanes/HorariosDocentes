@@ -50,6 +50,7 @@ const shiftLabels = {
 const PIXELS_PER_MINUTE = 1.5;
 const GRID_STEP_MINUTES = 10;
 const LABEL_STEP_MINUTES = 30;
+const MINIMUM_VISIBLE_RECESS_PX = 8;
 
 function tickLabel(minutes: number) {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -157,6 +158,25 @@ export function ScheduleGrid({
     "--schedule-day-count": String(days.length),
     minWidth: `${4.5 + days.length * 7.25}rem`,
   };
+  const getRecessAfter = (item: EffectiveClass) => {
+    const itemEnd = localTimeToMinutes(item.endTime);
+    const nextStart = classes
+      .filter((candidate) => candidate.dayOfWeek === item.dayOfWeek && candidate.id !== item.id)
+      .map((candidate) => localTimeToMinutes(candidate.startTime))
+      .filter((candidateStart) => candidateStart >= itemEnd)
+      .sort((first, second) => first - second)[0];
+
+    if (nextStart === undefined) return { minutes: 0, inset: 0 };
+
+    const minutes = nextStart - itemEnd;
+    if (minutes <= 0) return { minutes: 0, inset: 0 };
+
+    const alreadyVisible = Math.max(0, compressedOffset(nextStart) - compressedOffset(itemEnd)) * pixelsPerMinute;
+    return {
+      minutes,
+      inset: Math.max(0, MINIMUM_VISIBLE_RECESS_PX - alreadyVisible),
+    };
+  };
 
   return (
     <div
@@ -224,6 +244,7 @@ export function ScheduleGrid({
                     {cellClasses.map((item) => {
                       const itemStart = localTimeToMinutes(item.startTime);
                       const itemEnd = localTimeToMinutes(item.endTime);
+                      const recessAfter = getRecessAfter(item);
                       const compact = itemEnd - itemStart <= 60;
                       const showStatusBadge = item.status !== "base";
                       const palette = getAccessibleClassPalette(item.color);
@@ -235,13 +256,14 @@ export function ScheduleGrid({
                           style={{
                             top: (compressedOffset(itemStart) - compressedOffset(cellStart)) * pixelsPerMinute,
                             minHeight: 58,
-                            height: Math.max(58, (compressedOffset(itemEnd) - compressedOffset(itemStart)) * pixelsPerMinute),
+                            height: Math.max(58, (compressedOffset(itemEnd) - compressedOffset(itemStart)) * pixelsPerMinute - recessAfter.inset),
                             backgroundColor: palette.surface,
                             borderColor: "rgba(0, 0, 0, 0.38)",
                             boxShadow: `inset 4px 0 0 ${palette.accent}`,
                             color: palette.foreground,
                           }}
                           density={compact ? "compact" : "regular"}
+                          recessAfterMinutes={recessAfter.minutes}
                           label={`${item.group.name}, ${item.subject.name}, ${item.institution.name}. ${statusLabels[item.status]}`}
                           saving={Boolean(savingScheduleItemIds?.has(item.baseClassId ?? item.sourceId))}
                           disabled={readOnly}
