@@ -38,6 +38,7 @@ const blank: BaseClassFormValues = {
   groupId: "",
   color: "",
   notes: "",
+  splitMode: "single", splitMinutes: 45, breakMinutes: 10,
 };
 const shiftLabels = { morning: "Mañana", intershift: "Interturno", afternoon: "Tarde", evening: "Nocturno" } as const;
 const slotLabel = (slot: TimeSlot) => `${shiftLabels[slot.shift]} · ${slot.periodLabel} · ${slot.startTime} a ${slot.endTime}`;
@@ -95,6 +96,7 @@ export function BaseClassForm({
   const institution = institutions.find((item) => item.id === group?.institutionId);
   const inheritedFrom = group?.color ? "el grupo" : subject?.color ? "la materia" : institution?.color ? "la institución" : "el sistema";
   const slotRegistration = form.register("timeSlotId");
+  const splitMode = useWatch({ control: form.control, name: "splitMode" });
 
   function openQuickCreate(kind: QuickCreateKind) {
     const selectedGroup = groups.find((item) => item.id === form.getValues("groupId"));
@@ -279,6 +281,16 @@ export function BaseClassForm({
           <input id="base-end" type="time" step="600" className="min-h-11 rounded-md border bg-background px-3" {...form.register("endTime")} />
         </Field>
       </div>
+      <section className="grid gap-3 rounded-xl border border-dashed bg-muted/30 p-3" aria-label="División de la clase">
+        <Field label="División de la clase" id="base-split-mode" error={form.formState.errors.splitMode?.message}>
+          <select id="base-split-mode" className="min-h-11 rounded-md border bg-background px-3" {...form.register("splitMode")}>
+            <option value="single">Una tarjeta única</option><option value="fixed">Dividir cada 40 minutos</option><option value="custom">División personalizada (inicio y final)</option><option value="breaks">Dividir con recreos intermedios</option>
+          </select>
+        </Field>
+        {splitMode === "fixed" || splitMode === "custom" ? <Field label="Duración de cada bloque (minutos)" id="base-split-minutes" error={form.formState.errors.splitMinutes?.message}><input id="base-split-minutes" type="number" min="1" max="480" className="min-h-11 rounded-md border bg-background px-3" {...form.register("splitMinutes", { valueAsNumber: true })} /></Field> : null}
+        {splitMode === "breaks" ? <div className="grid grid-cols-2 gap-3"><Field label="Duración del bloque (minutos)" id="base-break-block" error={form.formState.errors.splitMinutes?.message}><input id="base-break-block" type="number" min="1" max="480" className="min-h-11 rounded-md border bg-background px-3" {...form.register("splitMinutes", { valueAsNumber: true })} /></Field><Field label="Recreo intermedio (minutos)" id="base-break-minutes" error={form.formState.errors.breakMinutes?.message}><input id="base-break-minutes" type="number" min="0" max="480" className="min-h-11 rounded-md border bg-background px-3" {...form.register("breakMinutes", { valueAsNumber: true })} /></Field></div> : null}
+        {splitMode === "custom" ? <p className="text-xs text-muted-foreground">Los bloques se crean con esta duración y luego podés ajustar el inicio o final de cada tarjeta de forma independiente.</p> : null}
+      </section>
       <ColorPickerField value={selectedColor ?? ""} onChange={(color) => form.setValue("color", color, { shouldValidate: true })} error={form.formState.errors.color?.message} inheritedFrom={inheritedFrom} />
       <Field label="Notas (opcionales)" id="base-notes" error={form.formState.errors.notes?.message}>
         <textarea id="base-notes" className="min-h-24 rounded-md border bg-background p-3" {...form.register("notes")} />

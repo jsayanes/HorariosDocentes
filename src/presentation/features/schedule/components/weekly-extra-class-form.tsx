@@ -27,6 +27,7 @@ export function WeeklyExtraClassForm({ value, groups, subjects, institutions, ti
       institutionId: "",
       color: "",
       notes: "",
+      splitMode: "single", splitMinutes: 45, breakMinutes: 10,
     },
     mode: "onBlur",
   });
@@ -42,6 +43,7 @@ export function WeeklyExtraClassForm({ value, groups, subjects, institutions, ti
       institutionId: value.institutionId,
       color: value.color ?? "",
       notes: value.notes ?? "",
+      splitMode: "single", splitMinutes: 45, breakMinutes: 10,
     } : {
       dayOfWeek: "monday",
       timeSlotId: slot?.id ?? "",
@@ -52,6 +54,7 @@ export function WeeklyExtraClassForm({ value, groups, subjects, institutions, ti
       institutionId: institutions[0]?.id ?? "",
       color: "",
       notes: "",
+      splitMode: "single", splitMinutes: 45, breakMinutes: 10,
     });
   }, [value, groups, subjects, institutions, timeSlots, form]);
 
@@ -63,6 +66,7 @@ export function WeeklyExtraClassForm({ value, groups, subjects, institutions, ti
   const subject = subjects.find((item) => item.id === subjectId);
   const institution = institutions.find((item) => item.id === institutionId);
   const slotRegistration = form.register("timeSlotId");
+  const splitMode = useWatch({ control: form.control, name: "splitMode" });
   const error = (key: keyof WeeklyExtraClassFormValues) => form.formState.errors[key]?.message;
 
   return (
@@ -96,6 +100,11 @@ export function WeeklyExtraClassForm({ value, groups, subjects, institutions, ti
           <input id="extra-end" type="time" step="600" className="min-h-11 rounded-md border bg-background px-3" {...form.register("endTime")} />
         </Field>
       </div>
+      <section className="grid gap-3 rounded-xl border border-dashed bg-muted/30 p-3" aria-label="División de la clase">
+        <Field label="División de la clase" id="extra-split-mode" error={error("splitMode")}><select id="extra-split-mode" className="min-h-11 rounded-md border bg-background px-3" {...form.register("splitMode")}><option value="single">Una tarjeta única</option><option value="fixed">Dividir cada 40 minutos</option><option value="custom">División personalizada (inicio y final)</option><option value="breaks">Dividir con recreos intermedios</option></select></Field>
+        {splitMode === "fixed" || splitMode === "custom" ? <Field label="Duración del bloque (minutos)" id="extra-split-minutes" error={error("splitMinutes")}><input id="extra-split-minutes" type="number" min="1" max="480" className="min-h-11 rounded-md border bg-background px-3" {...form.register("splitMinutes", { valueAsNumber: true })} /></Field> : null}
+        {splitMode === "breaks" ? <div className="grid grid-cols-2 gap-3"><Field label="Duración del bloque (minutos)" id="extra-break-block" error={error("splitMinutes")}><input id="extra-break-block" type="number" min="1" max="480" className="min-h-11 rounded-md border bg-background px-3" {...form.register("splitMinutes", { valueAsNumber: true })} /></Field><Field label="Recreo intermedio (minutos)" id="extra-break-minutes" error={error("breakMinutes")}><input id="extra-break-minutes" type="number" min="0" max="480" className="min-h-11 rounded-md border bg-background px-3" {...form.register("breakMinutes", { valueAsNumber: true })} /></Field></div> : null}
+      </section>
       <Select label="Grupo" id="extra-group" error={error("groupId")} registration={form.register("groupId")}>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
       <Select label="Materia" id="extra-subject" error={error("subjectId")} registration={form.register("subjectId")}>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
       <Select label="Institución" id="extra-institution" error={error("institutionId")} registration={form.register("institutionId")}>{institutions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>

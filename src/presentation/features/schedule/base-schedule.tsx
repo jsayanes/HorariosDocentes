@@ -29,6 +29,7 @@ import { BaseClassForm } from "@/presentation/features/schedule/components/base-
 import { WeekendVisibilityControl } from "@/presentation/features/schedule/components/weekend-visibility-control";
 import { ScheduleShareDialog } from "@/presentation/features/sharing/schedule-share-dialog";
 import type { BaseClassFormValues } from "@/presentation/features/schedule/schedule-schemas";
+import { splitClassTime } from "@/presentation/features/schedule/split-class-time";
 import { usePrototypeData } from "@/presentation/providers/prototype-data-provider";
 
 export function BaseSchedule() {
@@ -147,8 +148,16 @@ export function BaseSchedule() {
       createdAt: editing?.createdAt ?? now,
       updatedAt: now,
     };
-    const result = await scheduleApplication.saveBaseClass(value);
-    if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
+    const segments = splitClassTime(value.startTime!, value.endTime!, { mode: data.splitMode, minutes: Number(data.splitMinutes), breakMinutes: Number(data.breakMinutes) });
+    if (segments.length === 1 || editing) {
+      const result = await scheduleApplication.saveBaseClass(value);
+      if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
+    } else {
+      for (const segment of segments) {
+        const result = await scheduleApplication.saveBaseClass({ ...value, id: scheduleApplication.generateId<BaseClass["id"]>(), startTime: segment.startTime as BaseClass["startTime"], endTime: segment.endTime as BaseClass["endTime"] });
+        if (!result.ok) { toast.error(result.error.code === "SCHEDULE_OVERLAP" ? "No se puede guardar: el horario se superpone con otra clase." : result.error.message); return false; }
+      }
+    }
     await refresh();
     setFormOpen(false);
     setDuplicateSource(null);

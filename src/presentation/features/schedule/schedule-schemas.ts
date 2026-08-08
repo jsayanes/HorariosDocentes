@@ -6,6 +6,8 @@ const optionalColor = z.string().trim().regex(/^$|^#[0-9a-fA-F]{6}$/, "Ingresá 
 const optionalNotes = z.string().trim().max(500, "Máximo 500 caracteres.").optional();
 const localTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Ingresá una hora válida.");
 const validRange = (value: { startTime: string; endTime: string }) => value.startTime < value.endTime;
+const splitMode = z.enum(["single", "fixed", "custom", "breaks"]);
+const splitMinutes = z.coerce.number().int().min(1).max(480);
 const rangeError = { message: "La hora final debe ser posterior a la inicial.", path: ["endTime"] };
 
 export const baseClassFormSchema = z.object({
@@ -13,6 +15,7 @@ export const baseClassFormSchema = z.object({
   timeSlotId: requiredId("Seleccioná una franja."), groupId: requiredId("Seleccioná un grupo."),
   startTime: localTime, endTime: localTime,
   color: optionalColor, notes: optionalNotes,
+  splitMode: splitMode.default("single"), splitMinutes: splitMinutes.optional(), breakMinutes: splitMinutes.optional(),
 }).refine(validRange, rangeError);
 
 export const weeklyMoveFormSchema = z.object({ dayOfWeek, timeSlotId: requiredId("Seleccioná una franja."), startTime: localTime, endTime: localTime, notes: optionalNotes }).refine(validRange, rangeError);
@@ -27,6 +30,7 @@ export const weeklyExtraClassFormSchema = z.object({
   institutionId: requiredId("Seleccioná una institución."),
   color: optionalColor,
   notes: optionalNotes,
+  splitMode: splitMode.default("single"), splitMinutes: splitMinutes.optional(), breakMinutes: splitMinutes.optional(),
 }).refine(validRange, rangeError);
 export const weeklyChangeFormSchema = weeklyMoveFormSchema;
 export type BaseClassFormValues = z.input<typeof baseClassFormSchema>;
