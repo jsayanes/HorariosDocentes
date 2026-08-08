@@ -1,20 +1,22 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import type { Institution, StudentGroup, Subject, TimeSlot, WeeklyExtraClass } from "@/domain/schedule/types";
+import type { Institution, Location, StudentGroup, Subject, TimeSlot, WeeklyExtraClass } from "@/domain/schedule/types";
 import { SCHEDULE_DAYS } from "@/domain/schedule/value-objects/day-of-week";
 import { ColorPickerField } from "@/presentation/features/catalogs/components/color-picker-field";
+import { QuickRelatedCatalogCreate, type QuickCatalogCreated } from "@/presentation/features/catalogs/components/quick-related-catalog-create";
 import { weeklyExtraClassFormSchema, type WeeklyExtraClassFormValues } from "../schedule-schemas";
 
 const shiftLabels = { morning: "Mañana", intershift: "Interturno", afternoon: "Tarde", evening: "Nocturno" } as const;
 
-export function WeeklyExtraClassForm({ value, groups, subjects, institutions, timeSlots, onSubmit, onCancel }: { value?: WeeklyExtraClass; groups: StudentGroup[]; subjects: Subject[]; institutions: Institution[]; timeSlots: TimeSlot[]; onSubmit: (data: WeeklyExtraClassFormValues) => Promise<boolean>; onCancel: () => void }) {
+export function WeeklyExtraClassForm({ value, groups, subjects, institutions, locations = [], timeSlots, onSubmit, onCancel, onCatalogChanged }: { value?: WeeklyExtraClass; groups: StudentGroup[]; subjects: Subject[]; institutions: Institution[]; locations?: Location[]; timeSlots: TimeSlot[]; onSubmit: (data: WeeklyExtraClassFormValues) => Promise<boolean>; onCancel: () => void; onCatalogChanged?: () => Promise<void | boolean> }) {
   const initialSlot = timeSlots[0];
+  const initializedTarget = useRef<string | null | undefined>(undefined);
   const form = useForm<WeeklyExtraClassFormValues>({
     resolver: zodResolver(weeklyExtraClassFormSchema),
     defaultValues: {
@@ -32,6 +34,8 @@ export function WeeklyExtraClassForm({ value, groups, subjects, institutions, ti
     mode: "onBlur",
   });
   useEffect(() => {
+    const targetId = value?.id ?? null;
+    if (initializedTarget.current === targetId) return;
     const slot = timeSlots.find((item) => item.id === value?.timeSlotId) ?? timeSlots[0];
     form.reset(value ? {
       dayOfWeek: value.dayOfWeek,
@@ -56,6 +60,7 @@ export function WeeklyExtraClassForm({ value, groups, subjects, institutions, ti
       notes: "",
       splitMode: "single", splitMinutes: 45, breakMinutes: 10,
     });
+    initializedTarget.current = targetId;
   }, [value, groups, subjects, institutions, timeSlots, form]);
 
   const groupId = useWatch({ control: form.control, name: "groupId" });
@@ -68,6 +73,17 @@ export function WeeklyExtraClassForm({ value, groups, subjects, institutions, ti
   const slotRegistration = form.register("timeSlotId");
   const splitMode = useWatch({ control: form.control, name: "splitMode" });
   const error = (key: keyof WeeklyExtraClassFormValues) => form.formState.errors[key]?.message;
+
+  function selectCreated(created: QuickCatalogCreated) {
+    if (created.kind === "group") form.setValue("groupId", created.id as WeeklyExtraClassFormValues["groupId"], { shouldDirty: true, shouldValidate: true });
+    if (created.kind === "subject") form.setValue("subjectId", created.id as WeeklyExtraClassFormValues["subjectId"], { shouldDirty: true, shouldValidate: true });
+    if (created.kind === "institution") form.setValue("institutionId", created.id as WeeklyExtraClassFormValues["institutionId"], { shouldDirty: true, shouldValidate: true });
+    if (created.kind === "timeSlot") {
+      form.setValue("timeSlotId", created.id as WeeklyExtraClassFormValues["timeSlotId"], { shouldDirty: true, shouldValidate: true });
+      if (created.startTime) form.setValue("startTime", created.startTime as WeeklyExtraClassFormValues["startTime"], { shouldValidate: true });
+      if (created.endTime) form.setValue("endTime", created.endTime as WeeklyExtraClassFormValues["endTime"], { shouldValidate: true });
+    }
+  }
 
   return (
     <form className="grid gap-4" noValidate onSubmit={form.handleSubmit(async (data) => { await onSubmit(data); })}>
@@ -108,6 +124,7 @@ export function WeeklyExtraClassForm({ value, groups, subjects, institutions, ti
       <Select label="Grupo" id="extra-group" error={error("groupId")} registration={form.register("groupId")}>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
       <Select label="Materia" id="extra-subject" error={error("subjectId")} registration={form.register("subjectId")}>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
       <Select label="Institución" id="extra-institution" error={error("institutionId")} registration={form.register("institutionId")}>{institutions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
+      <QuickRelatedCatalogCreate kinds={["institution", "subject", "group", "timeSlot"]} locations={locations} institutions={institutions} subjects={subjects} timeSlots={timeSlots} onCatalogChanged={onCatalogChanged} onCreated={selectCreated} />
       <ColorPickerField value={color ?? ""} onChange={(next) => form.setValue("color", next, { shouldValidate: true })} error={error("color")} inheritedFrom={group?.color ? "el grupo" : subject?.color ? "la materia" : institution?.color ? "la institución" : "el sistema"} />
       <Field label="Notas" id="extra-notes">
         <textarea id="extra-notes" className="min-h-24 rounded-md border bg-background p-3" {...form.register("notes")} />

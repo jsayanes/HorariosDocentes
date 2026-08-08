@@ -32,6 +32,8 @@ describe("BaseClassForm", () => {
     expect(screen.getByRole("button", { name: "Nueva institución" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Nueva materia" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Nuevo grupo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nuevo año lectivo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nueva franja horaria" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(onCancel).toHaveBeenCalledOnce();
   });

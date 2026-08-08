@@ -1,17 +1,15 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { scheduleApplication } from "@/config/prototype-composition";
 import type { AcademicYear, BaseClass, Institution, Location, StudentGroup, Subject, TimeSlot } from "@/domain/schedule/types";
 import { SCHEDULE_DAYS } from "@/domain/schedule/value-objects/day-of-week";
 import { ColorPickerField } from "@/presentation/features/catalogs/components/color-picker-field";
+import { QuickRelatedCatalogCreate, type QuickCatalogCreated } from "@/presentation/features/catalogs/components/quick-related-catalog-create";
 import { baseClassFormSchema, type BaseClassFormValues } from "../schedule-schemas";
 
 type Props = {
@@ -26,8 +24,6 @@ type Props = {
   onCancel: () => void;
   onCatalogChanged?: () => Promise<void | boolean>;
 };
-
-type QuickCreateKind = "institution" | "subject" | "group";
 
 const blank: BaseClassFormValues = {
   academicYearId: "",
@@ -57,13 +53,6 @@ export function BaseClassForm({
 }: Props) {
   const form = useForm<BaseClassFormValues>({ resolver: zodResolver(baseClassFormSchema), defaultValues: blank, mode: "onBlur" });
   const initializedTarget = useRef<string | null | undefined>(undefined);
-  const [quickCreate, setQuickCreate] = useState<QuickCreateKind | null>(null);
-  const [quickName, setQuickName] = useState("");
-  const [quickLocationName, setQuickLocationName] = useState("");
-  const [quickInstitutionId, setQuickInstitutionId] = useState("");
-  const [quickSubjectId, setQuickSubjectId] = useState("");
-  const [quickError, setQuickError] = useState<string | null>(null);
-  const [quickSaving, setQuickSaving] = useState(false);
 
   useEffect(() => {
     const targetId = value?.id ?? null;
@@ -98,113 +87,13 @@ export function BaseClassForm({
   const slotRegistration = form.register("timeSlotId");
   const splitMode = useWatch({ control: form.control, name: "splitMode" });
 
-  function openQuickCreate(kind: QuickCreateKind) {
-    const selectedGroup = groups.find((item) => item.id === form.getValues("groupId"));
-    const selectedInstitution = institutions.find((item) => item.id === selectedGroup?.institutionId);
-    const selectedLocation = locations.find((item) => item.id === selectedInstitution?.locationId);
-    setQuickCreate(kind);
-    setQuickName("");
-    setQuickLocationName(selectedLocation?.name ?? locations[0]?.name ?? "");
-    setQuickInstitutionId(selectedInstitution?.id ?? (quickInstitutionId || institutions[0]?.id || ""));
-    setQuickSubjectId(selectedGroup?.subjectId ?? (quickSubjectId || subjects[0]?.id || ""));
-    setQuickError(null);
-  }
-
-  async function refreshCatalogs() {
-    if (onCatalogChanged) await onCatalogChanged();
-  }
-
-  async function saveQuickCreate() {
-    const name = quickName.trim();
-    if (!name) {
-      setQuickError("Ingresá un nombre para continuar.");
-      return;
-    }
-    setQuickSaving(true);
-    setQuickError(null);
-    try {
-      const now = scheduleApplication.nowIso();
-      if (quickCreate === "institution") {
-        const locationName = quickLocationName.trim();
-        if (!locationName) {
-          setQuickError("Ingresá la localidad de la institución.");
-          return;
-        }
-        const normalizedLocation = locationName.toLocaleLowerCase("es");
-        const existingLocation = locations.find((item) => item.name.trim().toLocaleLowerCase("es") === normalizedLocation);
-        const location: Location = existingLocation ?? {
-          id: scheduleApplication.generateId<Location["id"]>(),
-          name: locationName,
-          createdAt: now,
-          updatedAt: now,
-        };
-        if (!existingLocation) {
-          const locationResult = await scheduleApplication.saveLocation(location);
-          if (!locationResult.ok) {
-            setQuickError(locationResult.error.message);
-            return;
-          }
-        }
-        const institution: Institution = {
-          id: scheduleApplication.generateId<Institution["id"]>(),
-          name,
-          locationId: location.id,
-          createdAt: now,
-          updatedAt: now,
-        };
-        const result = await scheduleApplication.saveInstitution(institution);
-        if (!result.ok) {
-          setQuickError(result.error.message);
-          return;
-        }
-        await refreshCatalogs();
-        setQuickInstitutionId(institution.id);
-        form.setValue("groupId", "", { shouldDirty: true, shouldValidate: true });
-        setQuickCreate(null);
-        return;
-      }
-
-      if (quickCreate === "subject") {
-        const subject: Subject = {
-          id: scheduleApplication.generateId<Subject["id"]>(),
-          name,
-          createdAt: now,
-          updatedAt: now,
-        };
-        const result = await scheduleApplication.saveSubject(subject);
-        if (!result.ok) {
-          setQuickError(result.error.message);
-          return;
-        }
-        await refreshCatalogs();
-        setQuickSubjectId(subject.id);
-        setQuickCreate(null);
-        return;
-      }
-
-      if (!quickInstitutionId || !quickSubjectId) {
-        setQuickError("Seleccioná una institución y una materia para crear el grupo.");
-        return;
-      }
-      const studentGroup: StudentGroup = {
-        id: scheduleApplication.generateId<StudentGroup["id"]>(),
-        name,
-        institutionId: quickInstitutionId as StudentGroup["institutionId"],
-        subjectId: quickSubjectId as StudentGroup["subjectId"],
-        active: true,
-        createdAt: now,
-        updatedAt: now,
-      };
-      const result = await scheduleApplication.saveGroup(studentGroup);
-      if (!result.ok) {
-        setQuickError(result.error.message);
-        return;
-      }
-      await refreshCatalogs();
-      form.setValue("groupId", studentGroup.id, { shouldDirty: true, shouldValidate: true });
-      setQuickCreate(null);
-    } finally {
-      setQuickSaving(false);
+  function selectCreated(created: QuickCatalogCreated) {
+    if (created.kind === "academicYear") form.setValue("academicYearId", created.id as BaseClassFormValues["academicYearId"], { shouldDirty: true, shouldValidate: true });
+    if (created.kind === "group") form.setValue("groupId", created.id as BaseClassFormValues["groupId"], { shouldDirty: true, shouldValidate: true });
+    if (created.kind === "timeSlot") {
+      form.setValue("timeSlotId", created.id as BaseClassFormValues["timeSlotId"], { shouldDirty: true, shouldValidate: true });
+      if (created.startTime) form.setValue("startTime", created.startTime as BaseClassFormValues["startTime"], { shouldValidate: true });
+      if (created.endTime) form.setValue("endTime", created.endTime as BaseClassFormValues["endTime"], { shouldValidate: true });
     }
   }
 
@@ -223,32 +112,7 @@ export function BaseClassForm({
         </select>
         {group ? <p className="text-sm text-muted-foreground">Materia: {subject?.name ?? "sin materia"} · Institución: {institution?.name ?? ""}</p> : null}
       </Field>
-      <section aria-label="Alta rápida de datos relacionados" className="rounded-xl border border-dashed bg-muted/35 p-3">
-        <p className="text-sm font-medium">¿Falta algún dato?</p>
-        <p className="mt-1 text-xs text-muted-foreground">Crealo aquí y seguí armando la clase sin salir de este formulario.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => openQuickCreate("institution")}><Plus aria-hidden="true" />Nueva institución</Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => openQuickCreate("subject")}><Plus aria-hidden="true" />Nueva materia</Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => openQuickCreate("group")}><Plus aria-hidden="true" />Nuevo grupo</Button>
-        </div>
-        {quickCreate ? <QuickCreatePanel
-          kind={quickCreate}
-          name={quickName}
-          locationName={quickLocationName}
-          institutionId={quickInstitutionId}
-          subjectId={quickSubjectId}
-          institutions={institutions}
-          subjects={subjects}
-          error={quickError}
-          saving={quickSaving}
-          onNameChange={setQuickName}
-          onLocationChange={setQuickLocationName}
-          onInstitutionChange={setQuickInstitutionId}
-          onSubjectChange={setQuickSubjectId}
-          onSave={() => void saveQuickCreate()}
-          onCancel={() => { setQuickCreate(null); setQuickError(null); }}
-        /> : null}
-      </section>
+      <QuickRelatedCatalogCreate kinds={["academicYear", "institution", "subject", "group", "timeSlot"]} locations={locations} institutions={institutions} subjects={subjects} timeSlots={timeSlots} onCatalogChanged={onCatalogChanged} onCreated={selectCreated} />
       <Field label="Día" id="base-day" error={form.formState.errors.dayOfWeek?.message}>
         <select id="base-day" className="min-h-11 rounded-md border bg-background px-3" {...form.register("dayOfWeek")}>
           {SCHEDULE_DAYS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
@@ -301,54 +165,6 @@ export function BaseClassForm({
       </div>
     </form>
   );
-}
-
-function QuickCreatePanel({
-  kind,
-  name,
-  locationName,
-  institutionId,
-  subjectId,
-  institutions,
-  subjects,
-  error,
-  saving,
-  onNameChange,
-  onLocationChange,
-  onInstitutionChange,
-  onSubjectChange,
-  onSave,
-  onCancel,
-}: {
-  kind: QuickCreateKind;
-  name: string;
-  locationName: string;
-  institutionId: string;
-  subjectId: string;
-  institutions: Institution[];
-  subjects: Subject[];
-  error: string | null;
-  saving: boolean;
-  onNameChange: (value: string) => void;
-  onLocationChange: (value: string) => void;
-  onInstitutionChange: (value: string) => void;
-  onSubjectChange: (value: string) => void;
-  onSave: () => void;
-  onCancel: () => void;
-}) {
-  const labels = { institution: "institución", subject: "materia", group: "grupo" } as const;
-  const label = labels[kind];
-  return <section className="mt-4 grid gap-3 rounded-lg border bg-background p-3" aria-label={`Crear ${label} sin salir`}>
-    <p className="text-sm font-semibold">Nueva {label}</p>
-    <div className="grid gap-2"><Label htmlFor="quick-catalog-name">Nombre</Label><Input id="quick-catalog-name" value={name} onChange={(event) => onNameChange(event.target.value)} autoFocus /></div>
-    {kind === "institution" ? <div className="grid gap-2"><Label htmlFor="quick-location-name">Localidad</Label><Input id="quick-location-name" value={locationName} onChange={(event) => onLocationChange(event.target.value)} placeholder="Ej.: Montevideo" /></div> : null}
-    {kind === "group" ? <>
-      <div className="grid gap-2"><Label htmlFor="quick-group-institution">Institución</Label><select id="quick-group-institution" className="min-h-11 rounded-md border bg-background px-3" value={institutionId} onChange={(event) => onInstitutionChange(event.target.value)}><option value="">Seleccionar</option>{institutions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-      <div className="grid gap-2"><Label htmlFor="quick-group-subject">Materia</Label><select id="quick-group-subject" className="min-h-11 rounded-md border bg-background px-3" value={subjectId} onChange={(event) => onSubjectChange(event.target.value)}><option value="">Seleccionar</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-    </> : null}
-    {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-    <div className="flex justify-end gap-2"><Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={saving}>Cancelar</Button><Button type="button" size="sm" onClick={onSave} disabled={saving}>{saving ? "Creando…" : `Crear ${label}`}</Button></div>
-  </section>;
 }
 
 function Field({ label, id, error, children }: { label: string; id: string; error?: string; children: React.ReactNode }) {

@@ -46,6 +46,15 @@ describe("formularios semanales", () => {
     expect((await screen.findAllByRole("alert")).length).toBeGreaterThanOrEqual(3);
   });
 
+  it("ofrece altas rápidas relacionadas al crear una extraordinaria", () => {
+    render(<WeeklyExtraClassForm groups={snapshot.groups} subjects={snapshot.subjects} institutions={snapshot.institutions} timeSlots={snapshot.timeSlots} onSubmit={vi.fn().mockResolvedValue(false)} onCancel={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Nueva institución" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nueva materia" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nuevo grupo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nueva franja horaria" })).toBeInTheDocument();
+  });
+
   it("conserva los valores de la extraordinaria cuando el guardado falla", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn<() => Promise<boolean>>().mockResolvedValue(false);

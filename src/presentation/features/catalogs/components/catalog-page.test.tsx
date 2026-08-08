@@ -80,4 +80,21 @@ describe("CatalogPage: eliminación de referencias", () => {
       "grupo y sus datos relacionados fueron eliminados.",
     );
   });
+
+  it("permite crear referencias sin abandonar el formulario de grupo", async () => {
+    const harness = createScheduleTestApplication(createInitialScheduleSnapshot());
+    runtime.application = harness.application;
+    const compositionFactory = createUnlockedScheduleTestComposition({
+      application: harness.application,
+      repository: harness.repository,
+    }).compositionFactory;
+    const user = userEvent.setup();
+    render(<PrototypeDataProvider compositionFactory={compositionFactory}><CatalogPage kind="groups" /></PrototypeDataProvider>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    await user.click(screen.getByRole("button", { name: "Agregar grupo" }));
+    const dialog = await screen.findByRole("dialog", { name: "Agregar grupo" });
+    expect(within(dialog).getByRole("button", { name: "Nueva institución" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Nueva materia" })).toBeInTheDocument();
+  });
 });
